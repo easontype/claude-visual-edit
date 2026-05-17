@@ -1,0 +1,11 @@
+# Local project state — generated at runtime, never commit
+.claude-visual-edit/
+
+# Python
+__pycache__/
+*.pyc
+*.pyo
+
+# OS
+.DS_Store
+Thumbs.db

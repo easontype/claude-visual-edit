@@ -1,0 +1,477 @@
+/**
+ * Claude Visual Edit — Extension content script
+ * Runs in MAIN world (manifest "world": "MAIN"), so Chrome bypasses page CSP entirely.
+ * No eval, no external script tags. All overlay logic is bundled here.
+ */
+(async function () {
+  'use strict';
+
+  const PORTS = [48820, 48821, 48822];
+  const FLAG  = '__cve_on';
+  const NS    = '__cve_';
+
+  if (window[FLAG]) return;
+
+  // ── 1. Find active Claude Visual Edit session (fingerprint-checked) ────
+  let SERVER_ORIGIN = null;
+  for (const port of PORTS) {
+    try {
+      const r = await fetch('http://127.0.0.1:' + port + '/health', { cache: 'no-store' });
+      if (!r.ok) continue;
+      const data = await r.json();
+      if (data.server !== 'claude-visual-edit') continue; // 不是我的 server → 略過
+      SERVER_ORIGIN = 'http://127.0.0.1:' + port; break;
+    } catch {}
+  }
+  if (!SERVER_ORIGIN) return; // No active session → stay invisible
+
+  window[FLAG] = true;
+
+  // ── 2. Stack detection ────────────────────────────────────────────────
+  const STACK = (function () {
+    const s = [];
+    if (window.__NEXT_DATA__)                                    s.push('Next.js');
+    else if (window.__nuxt__)                                    s.push('Nuxt');
+    if (window.__REACT_DEVTOOLS_GLOBAL_HOOK__ ||
+        document.querySelector('[data-reactroot]'))              s.push('React');
+    if (window.__VUE__ || window.Vue)                           s.push('Vue');
+    if (document.querySelector('[class*="svelte-"]'))           s.push('Svelte');
+    const probe = document.body?.innerHTML?.slice(0, 4000) || '';
+    if (/class="[^"]*\b(flex|grid|p-\d|m-\d|gap-\d|text-\w+-\d|bg-\w+-\d|rounded)\b/.test(probe))
+      s.push('Tailwind');
+    return s;
+  })();
+
+  // ── 3. React fiber → component chain ──────────────────────────────────
+  function reactChain(el) {
+    const fk = Object.keys(el).find(
+      k => k.startsWith('__reactFiber') || k.startsWith('__reactInternalInstance')
+    );
+    if (!fk) return [];
+    const seen = new Set(), chain = [];
+    let f = el[fk], d = 0;
+    while (f && d++ < 30) {
+      const t = f.type;
+      if (typeof t === 'function') {
+        const n = t.displayName || t.name;
+        if (n && n.length > 1 && /^[A-Z]/.test(n) && !seen.has(n)) {
+          seen.add(n); chain.push(n);
+          if (chain.length >= 6) break;
+        }
+      }
+      f = f.return;
+    }
+    return chain;
+  }
+
+  // ── 4. CSS Modules detection ───────────────────────────────────────────
+  function cssModules(classList) {
+    const re = /^([A-Z][a-zA-Z0-9]*)_([a-zA-Z][a-zA-Z0-9]*)__([a-zA-Z0-9_-]{3,})$/;
+    return classList.map(c => {
+      const m = c.match(re);
+      return m ? { file: m[1] + '.module.css', selector: '.' + m[2] } : null;
+    }).filter(Boolean);
+  }
+
+  // ── 5. Tailwind class grouping ─────────────────────────────────────────
+  const TW = [
+    ['layout',    /^(flex|grid|block|inline|hidden|overflow|aspect|container|columns|box|object)/],
+    ['position',  /^(static|fixed|absolute|relative|sticky|inset|top-|right-|bottom-|left-|z-)/],
+    ['size',      /^(w-|h-|min-|max-|size-)/],
+    ['spacing',   /^(p|px|py|pt|pb|pl|pr|m|mx|my|mt|mb|ml|mr|gap|space)-/],
+    ['flex/grid', /^(items-|justify-|content-|self-|place-|grow|shrink|basis|col-|row-|order-|flex-)/],
+    ['typo',      /^(text-|font-|leading-|tracking-|truncate|break-|whitespace-|underline|italic|uppercase|lowercase|capitalize|line-clamp)/],
+    ['color',     /^(bg-|text-[a-z]+-[0-9]|border-[a-z]+-[0-9]|fill-|stroke-|ring-|from-|via-|to-|decoration-)/],
+    ['effect',    /^(shadow|rounded|opacity|blur|brightness|contrast|grayscale|invert|saturate|backdrop-|mix-blend)/],
+    ['motion',    /^(transition|duration-|ease-|delay-|animate-|transform|scale|rotate|translate|skew|origin-)/],
+    ['interact',  /^(cursor-|pointer-|select-|resize|scroll-|touch-|user-)/],
+  ];
+  function groupClasses(list) {
+    const out = {}, rest = [];
+    for (const cls of list) {
+      const bare = cls.replace(/^-/, '').replace(/^(sm|md|lg|xl|2xl|dark|hover|focus|active|group-hover|peer-[a-z]+):/g, '');
+      let hit = false;
+      for (const [label, re] of TW) {
+        if (re.test(bare)) { (out[label] = out[label] || []).push(cls); hit = true; break; }
+      }
+      if (!hit) rest.push(cls);
+    }
+    return { groups: out, rest };
+  }
+
+  // ── 6. DOM helpers ─────────────────────────────────────────────────────
+  function cssPath(el) {
+    if (!(el instanceof Element)) return '';
+    const parts = []; let cur = el;
+    while (cur && cur.nodeType === 1 && parts.length < 8) {
+      let sel = cur.nodeName.toLowerCase();
+      if (cur.id) { sel += '#' + cur.id; parts.unshift(sel); break; }
+      const cls = Array.from(cur.classList || []).slice(0, 3);
+      if (cls.length) sel += '.' + cls.join('.');
+      const par = cur.parentElement;
+      if (par) {
+        const sibs = Array.from(par.children).filter(c => c.nodeName === cur.nodeName);
+        if (sibs.length > 1) sel += ':nth-of-type(' + (sibs.indexOf(cur) + 1) + ')';
+      }
+      parts.unshift(sel); cur = par;
+    }
+    return parts.join(' > ');
+  }
+  function captureStyles(el) {
+    const cs = getComputedStyle(el);
+    return ['display','position','width','height','padding','margin','fontSize','fontWeight',
+      'lineHeight','color','backgroundColor','borderRadius','boxShadow','flexDirection',
+      'alignItems','justifyContent','gap'].reduce((a, k) => { a[k] = cs[k]; return a; }, {});
+  }
+  function esc(v) {
+    return String(v||'').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
+  }
+
+  // ── 7. Hover overlay ───────────────────────────────────────────────────
+  const box = document.createElement('div');
+  Object.assign(box.style, {
+    position:'fixed', pointerEvents:'none', zIndex:'2147483646',
+    border:'1.5px solid #00e5b0', background:'rgba(0,229,176,0.06)',
+    borderRadius:'5px', display:'none', boxSizing:'border-box',
+    transition:'left 60ms,top 60ms,width 60ms,height 60ms',
+  });
+  document.body.appendChild(box);
+  function placeBox(el) {
+    const r = el.getBoundingClientRect();
+    Object.assign(box.style, { display:'block', left:r.left+'px', top:r.top+'px', width:r.width+'px', height:r.height+'px' });
+  }
+  function hideBox() {
+    box.style.display = 'none';
+  }
+
+  // ── 8. Panel ───────────────────────────────────────────────────────────
+  const panel = document.createElement('aside');
+  Object.assign(panel.style, {
+    position:'fixed', top:'16px', left:(innerWidth-360-16)+'px',
+    width:'360px', maxWidth:'calc(100vw - 32px)',
+    height:'min(700px, calc(100vh - 32px))',
+    display:'flex', flexDirection:'column',
+    background:'#0f0f10', color:'#f5f5f7',
+    border:'1px solid rgba(255,255,255,0.09)', borderRadius:'14px',
+    fontFamily:'ui-sans-serif,system-ui,-apple-system,sans-serif',
+    fontSize:'13px', lineHeight:'1.4', zIndex:'2147483647',
+    boxShadow:'0 32px 80px rgba(0,0,0,0.55),0 0 0 0.5px rgba(255,255,255,0.04)',
+    overflow:'hidden',
+  });
+
+  panel.innerHTML = `
+<div id="${NS}hdr" style="display:flex;align-items:center;justify-content:space-between;padding:12px 14px;border-bottom:1px solid rgba(255,255,255,0.07);background:rgba(255,255,255,0.02);flex-shrink:0;cursor:move;">
+  <div style="display:flex;align-items:center;gap:8px;">
+    <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="#00e5b0" stroke-width="2.2" stroke-linecap="round"><circle cx="12" cy="12" r="3"/><path d="M3 12h3m12 0h3M12 3v3m0 12v3"/></svg>
+    <span style="font-weight:700;font-size:13px;letter-spacing:-0.01em;">Claude Visual Edit</span>
+    <span id="${NS}stack" style="font-size:10px;color:#94a3b8;"></span>
+  </div>
+  <div style="display:flex;gap:4px;">
+    <button id="${NS}collapse" title="Collapse" style="border:0;background:transparent;color:#94a3b8;cursor:pointer;font-size:16px;line-height:1;padding:2px 7px;border-radius:6px;">›</button>
+    <button id="${NS}close" style="border:0;background:transparent;color:#94a3b8;cursor:pointer;font-size:18px;line-height:1;padding:2px 6px;border-radius:6px;">×</button>
+  </div>
+</div>
+<div style="display:flex;gap:6px;padding:10px 14px;border-bottom:1px solid rgba(255,255,255,0.07);flex-shrink:0;">
+  <button id="${NS}browse" style="flex:1;border:1px solid rgba(255,255,255,0.1);border-radius:8px;padding:7px 10px;cursor:pointer;font-size:11px;font-weight:700;letter-spacing:0.05em;background:rgba(0,229,176,0.12);color:#00e5b0;">BROWSE</button>
+  <button id="${NS}inspect" style="flex:1;border:1px solid rgba(255,255,255,0.1);border-radius:8px;padding:7px 10px;cursor:pointer;font-size:11px;font-weight:700;letter-spacing:0.05em;background:transparent;color:#94a3b8;">INSPECT</button>
+  <button id="${NS}help" title="Help" style="border:1px solid rgba(255,255,255,0.1);border-radius:8px;padding:7px 9px;cursor:pointer;font-size:11px;font-weight:700;background:transparent;color:#94a3b8;">?</button>
+</div>
+<div id="${NS}help_panel" style="display:none;padding:9px 14px;border-bottom:1px solid rgba(255,255,255,0.07);flex-shrink:0;font-size:11px;line-height:1.9;color:#cbd5e1;">
+  <div>Click → lock · Scroll → go up DOM · Alt → temp inspect</div>
+  <div>Ctrl+Click → multi-select · Right-click → clear</div>
+  <div style="color:#94a3b8;">Shift+Enter → newline · Enter → send</div>
+</div>
+<div style="padding:12px 14px;border-bottom:1px solid rgba(255,255,255,0.07);flex-shrink:0;min-height:78px;">
+  <div style="font-size:10px;letter-spacing:0.08em;color:#94a3b8;margin-bottom:8px;">TARGET</div>
+  <div id="${NS}el" style="font-size:12px;color:#94a3b8;font-family:ui-monospace,monospace;">Switch to INSPECT then click an element.</div>
+  <div id="${NS}chain" style="margin-top:5px;font-size:11px;color:#00e5b0;"></div>
+  <div id="${NS}mods" style="margin-top:3px;font-size:11px;color:#ff9f0a;"></div>
+  <div id="${NS}hint" style="margin-top:5px;font-size:10px;color:#94a3b8;"></div>
+</div>
+<div id="${NS}cls_wrap" style="padding:10px 14px;border-bottom:1px solid rgba(255,255,255,0.07);flex-shrink:0;display:none;">
+  <div style="font-size:10px;letter-spacing:0.08em;color:#94a3b8;margin-bottom:8px;">CLASSES</div>
+  <div id="${NS}cls" style="font-size:11px;line-height:1.9;font-family:ui-monospace,monospace;"></div>
+</div>
+<div style="display:flex;align-items:center;justify-content:space-between;padding:7px 14px;border-bottom:1px solid rgba(255,255,255,0.07);flex-shrink:0;">
+  <span style="font-size:11px;color:#94a3b8;">Queue <span id="${NS}qn">0</span></span>
+  <button id="${NS}qclr" style="border:0;background:transparent;color:#94a3b8;cursor:pointer;font-size:11px;padding:2px 6px;">clear</button>
+</div>
+<div id="${NS}log" style="flex:1;overflow:auto;padding:12px 14px;background:rgba(255,255,255,0.01);"></div>
+<div style="padding:12px 14px;border-top:1px solid rgba(255,255,255,0.07);flex-shrink:0;background:#0a0a0b;">
+  <textarea id="${NS}prompt" placeholder="Describe the change — e.g. make this button smaller, ghost variant" style="width:100%;height:76px;resize:vertical;border:1px solid rgba(255,255,255,0.1);border-radius:10px;background:rgba(255,255,255,0.04);color:#f5f5f7;padding:10px 12px;box-sizing:border-box;font-size:12px;line-height:1.5;font-family:inherit;outline:none;"></textarea>
+  <div style="display:flex;gap:8px;margin-top:9px;">
+    <button id="${NS}send" style="flex:1;border:0;border-radius:10px;padding:10px 12px;background:#00e5b0;color:#042f2e;font-weight:700;cursor:pointer;font-size:12px;letter-spacing:-0.01em;">Send to Claude</button>
+    <button id="${NS}qadd" style="border:1px solid rgba(255,255,255,0.12);border-radius:10px;padding:10px 14px;background:transparent;color:#cbd5e1;cursor:pointer;font-size:12px;white-space:nowrap;">+ Queue</button>
+  </div>
+  <div id="${NS}status" style="font-size:11px;color:#94a3b8;margin-top:8px;min-height:16px;"></div>
+</div>`;
+
+  document.body.appendChild(panel);
+
+  // ── 9. Refs ────────────────────────────────────────────────────────────
+  const $ = id => panel.querySelector('#' + NS + id);
+  const elEl=$('el'), chainEl=$('chain'), modsEl=$('mods'), hintEl=$('hint');
+  const clsWrap=$('cls_wrap'), clsEl=$('cls');
+  const qnEl=$('qn'), logEl=$('log'), promptEl=$('prompt'), statusEl=$('status');
+  const browseBtn=$('browse'), inspectBtn=$('inspect');
+
+  $('stack').textContent = STACK.join(' · ');
+
+  // ── Drag ──────────────────────────────────────────────────────────────
+  let dragging=false, dragX=0, dragY=0;
+  $('hdr').addEventListener('mousedown', e => {
+    if (e.target.closest('button')) return;
+    dragging=true;
+    dragX=e.clientX-panel.getBoundingClientRect().left;
+    dragY=e.clientY-panel.getBoundingClientRect().top;
+    e.preventDefault();
+  });
+  function onDragMove(e){if(dragging){panel.style.left=(e.clientX-dragX)+'px';panel.style.top=(e.clientY-dragY)+'px';}}
+  function onDragUp(){dragging=false;}
+  window.addEventListener('mousemove',onDragMove,true);
+  window.addEventListener('mouseup',onDragUp,true);
+
+  // ── 10. State ──────────────────────────────────────────────────────────
+  let mode='browse', hovered=null, selected=null, selectedElements=[], depth=0, queue=[], altOn=false, pollT=null, collapsed=false;
+
+  const SEL_COLORS=['#00e5b0','#ff9f0a','#38bdf8','#f472b6'];
+  const selBoxes=[];
+  function getSelBox(i){while(selBoxes.length<=i){const b=document.createElement('div');Object.assign(b.style,{position:'fixed',pointerEvents:'none',zIndex:'2147483645',borderRadius:'5px',display:'none',boxSizing:'border-box'});document.body.appendChild(b);selBoxes.push(b);}return selBoxes[i];}
+  function renderSelBoxes(){selBoxes.forEach(b=>b.style.display='none');selectedElements.forEach((el,i)=>{const r=el.getBoundingClientRect(),c=SEL_COLORS[i%SEL_COLORS.length],b=getSelBox(i);Object.assign(b.style,{display:'block',border:`2px solid ${c}`,background:`${c}1a`,left:r.left+'px',top:r.top+'px',width:r.width+'px',height:r.height+'px'});});}
+  function clearSelection(statusMessage='Selection cleared.', statusColor='#94a3b8'){
+    hovered=null;
+    selected=null;
+    selectedElements=[];
+    depth=0;
+    hideBox();
+    selBoxes.forEach(b=>b.style.display='none');
+    renderTarget(null);
+    setStatus(statusMessage, statusColor);
+  }
+
+  function setStatus(msg, col) { statusEl.textContent=msg; statusEl.style.color=col||'#94a3b8'; }
+
+  function renderTarget(el) {
+    if (!el) {
+      elEl.textContent='Switch to INSPECT then click an element.'; elEl.style.color='#94a3b8';
+      chainEl.textContent=''; modsEl.textContent=''; hintEl.textContent='';
+      clsWrap.style.display='none'; return;
+    }
+    const tag=el.tagName.toLowerCase(), id_=el.id?'#'+el.id:'';
+    const cls0=Array.from(el.classList).slice(0,3).join('.');
+    const txt=(el.innerText||'').trim().replace(/\s+/g,' ').slice(0,60);
+    elEl.style.color='#f5f5f7';
+    elEl.textContent=tag+id_+(cls0?'.'+cls0:'')+(txt?`  "${txt}"`:``);
+    const chain=reactChain(el);
+    chainEl.textContent=chain.length?'⬡ '+chain.join(' ← '):'';
+    const mods=cssModules(Array.from(el.classList));
+    modsEl.textContent=mods.length?'⊞ '+mods.map(m=>m.file+' '+m.selector).join('  '):'';
+    hintEl.textContent=depth>0?`↑ ${depth} level${depth>1?'s':''} up (scroll wheel to adjust)`:'';
+    const list=Array.from(el.classList);
+    if (list.length) {
+      clsWrap.style.display='block';
+      const {groups,rest}=groupClasses(list);
+      let html='';
+      for (const [label,cls] of Object.entries(groups))
+        html+=`<div style="margin-bottom:3px;"><span style="color:#94a3b8;font-size:10px;text-transform:uppercase;letter-spacing:0.06em;">${esc(label)} </span><span style="color:#d1d5db;">${esc(cls.join(' '))}</span></div>`;
+      if (rest.length) html+=`<div style="color:#cbd5e1;">${esc(rest.join(' '))}</div>`;
+      clsEl.innerHTML=html||'<span style="color:#94a3b8;">no classes</span>';
+    } else { clsWrap.style.display='none'; }
+  }
+
+  function setMode(m) {
+    mode=m;
+    browseBtn.style.background=m==='browse'?'rgba(0,229,176,0.12)':'transparent';
+    browseBtn.style.color=m==='browse'?'#00e5b0':'#94a3b8';
+    inspectBtn.style.background=m==='inspect'?'rgba(0,229,176,0.12)':'transparent';
+    inspectBtn.style.color=m==='inspect'?'#00e5b0':'#94a3b8';
+    if (m==='browse') clearSelection('Browse mode.', '#94a3b8');
+  }
+  browseBtn.addEventListener('click',()=>setMode('browse'));
+  inspectBtn.addEventListener('click',()=>setMode('inspect'));
+  $('collapse').addEventListener('click',()=>{
+    collapsed=!collapsed;
+    panel.style.transition='transform 180ms ease';
+    panel.style.transform=collapsed?'translateX(calc(100% - 44px))':'translateX(0)';
+    $('collapse').textContent=collapsed?'‹':'›';
+  });
+  $('help').addEventListener('click',()=>{
+    const hp=$('help_panel'),open=hp.style.display!=='none';
+    hp.style.display=open?'none':'block';
+    $('help').style.color=open?'#94a3b8':'#00e5b0';
+  });
+
+  function atDepth(base,d){let el=base;for(let i=0;i<d&&el?.parentElement;i++)el=el.parentElement;return el;}
+  function active(){return mode==='inspect'||altOn;}
+
+  function onMove(e){
+    if(!active())return;
+    const el=document.elementFromPoint(e.clientX,e.clientY);
+    if(!el||panel.contains(el)||el===box)return;
+    hovered=el; const t=atDepth(el,depth); placeBox(t);
+    if(!selected)renderTarget(t);
+  }
+  function onClick(e){
+    if(!active()||panel.contains(e.target))return;
+    e.preventDefault();e.stopPropagation();
+    const el=document.elementFromPoint(e.clientX,e.clientY);
+    if(!el||panel.contains(el)||el===box)return;
+    const target=atDepth(el,depth);
+    if((e.ctrlKey||e.metaKey)&&selectedElements.length>0){
+      const dup=selectedElements.some(x=>cssPath(x)===cssPath(target)&&(x.innerText||'').slice(0,100)===(target.innerText||'').slice(0,100));
+      if(!dup){selectedElements.push(target);renderSelBoxes();}
+      setStatus(`${selectedElements.length} elements selected. Ctrl+click to add more.`,'#00e5b0');
+    }else{
+      selected=target;selectedElements=[target];depth=0;
+      box.style.display='none';renderSelBoxes();renderTarget(target);
+      setStatus('Element captured. Describe → Enter.','#00e5b0');
+    }
+  }
+  function onWheel(e){
+    if(!active()||panel.contains(e.target))return;
+    e.preventDefault();
+    depth=e.deltaY>0?Math.min(depth+1,12):Math.max(depth-1,0);
+    if(hovered){const t=atDepth(hovered,depth);placeBox(t);renderTarget(t);}
+  }
+  function onContextMenu(e){
+    if(!active()||(!selectedElements.length&&!selected))return;
+    e.preventDefault();
+    clearSelection();
+  }
+
+  window.addEventListener('mousemove',onMove,true);
+  window.addEventListener('click',onClick,true);
+  window.addEventListener('wheel',onWheel,{passive:false,capture:true});
+  window.addEventListener('contextmenu',onContextMenu,true);
+  window.addEventListener('keydown',e=>{
+    if(e.key==='Alt'&&!altOn&&mode==='browse'){altOn=true;setStatus('Alt held — temp inspect mode');}
+    if(e.key==='Escape'){
+      if(altOn) altOn=false;
+      clearSelection('Selection cancelled.', '#94a3b8');
+      return;
+    }
+    if((e.metaKey||e.ctrlKey)&&e.key==='Enter')sendAll();
+  },true);
+  window.addEventListener('keyup',e=>{
+    if(e.key==='Alt'){
+      altOn=false;
+      if(mode==='browse') hideBox();
+      setStatus('');
+    }
+  },true);
+
+  function clearSelectionForNavigation() {
+    clearSelection('Selection reset after navigation.', '#94a3b8');
+  }
+  window.addEventListener('hashchange', clearSelectionForNavigation, true);
+  window.addEventListener('popstate', clearSelectionForNavigation, true);
+  window.addEventListener('pagehide', clearSelectionForNavigation, true);
+  const historyWrap = (method) => {
+    const original = history[method];
+    if (typeof original !== 'function') return;
+    history[method] = function(...args) {
+      const result = original.apply(this, args);
+      clearSelectionForNavigation();
+      return result;
+    };
+  };
+  historyWrap('pushState');
+  historyWrap('replaceState');
+
+  function buildPayload(el,instruction){
+    const r=el.getBoundingClientRect(), classList=Array.from(el.classList);
+    return {
+      capturedAt:new Date().toISOString(), pageUrl:location.href, pageTitle:document.title,
+      stack:STACK, viewport:{width:innerWidth,height:innerHeight}, instruction,
+      target:{
+        tagName:el.tagName.toLowerCase(), id:el.id||null, classList,
+        text:(el.innerText||'').trim().replace(/\s+/g,' ').slice(0,500),
+        htmlSnippet:(el.outerHTML||'').slice(0,2000),
+        cssPath:cssPath(el),
+        rect:{left:r.left,top:r.top,width:r.width,height:r.height},
+        styles:captureStyles(el),
+        reactChain:reactChain(el),
+        cssModules:cssModules(classList),
+        dataAttributes:Object.fromEntries(Object.entries(el.dataset||{})),
+        parentChain:(()=>{const chain=[];let c=el.parentElement;for(let i=0;i<4&&c;i++,c=c.parentElement)chain.push({tag:c.tagName?.toLowerCase(),id:c.id||null,classList:Array.from(c.classList).slice(0,5)});return chain;})(),
+      }
+    };
+  }
+
+  let queue_=[];
+  function renderQCount(){qnEl.textContent=queue_.length;}
+  $('qadd').addEventListener('click',()=>{
+    if(!selected){setStatus('Select an element first.','#ff453a');return;}
+    const instr=promptEl.value.trim();
+    if(!instr){setStatus('Add instruction before queuing.','#ff453a');return;}
+    queue_.push(buildPayload(selected,instr)); renderQCount(); promptEl.value='';
+    setStatus(`Queued (${queue_.length}). Select another or Send All.`,'#00e5b0');
+  });
+  $('qclr').addEventListener('click',()=>{queue_=[];renderQCount();});
+
+  async function sendAll(){
+    const instr=promptEl.value.trim(), batch=[...queue_];
+    if(selectedElements.length>0&&instr){
+      const[primary,...rest]=selectedElements;
+      const p=buildPayload(primary,instr);
+      if(rest.length){
+        p.relatedTargets=rest.map(el=>({tagName:el.tagName.toLowerCase(),id:el.id||null,classList:Array.from(el.classList),text:(el.innerText||'').trim().slice(0,200),cssPath:cssPath(el),reactChain:reactChain(el)}));
+        p.selectionIntent='multi_select';
+        p.targetGroup={count:selectedElements.length,selectionMode:'multi'};
+      }else{p.selectionIntent='single_select';}
+      batch.push(p);
+    }
+    if(!batch.length){
+      if(!selectedElements.length){setStatus('Select an element first.','#ff453a');return;}
+      setStatus('Add an instruction.','#ff453a');return;
+    }
+    setStatus('Sending…','#00e5b0');
+    try {
+      await fetch(SERVER_ORIGIN+'/clear',{method:'POST'});
+      for(const p of batch)
+        await fetch(SERVER_ORIGIN+'/selection',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(p)});
+      promptEl.value='';queue_=[];renderQCount();
+      clearSelection(`✓ ${batch.length} request${batch.length>1?'s':''} sent.`,'#00e5b0');
+      await poll();
+    } catch { setStatus('Send failed — is the server running?','#ff453a'); }
+  }
+  $('send').addEventListener('click',sendAll);
+  promptEl.addEventListener('keydown',e=>{if(e.key==='Enter'&&!e.shiftKey){e.preventDefault();sendAll();}});
+
+  $('close').addEventListener('click',()=>{
+    window.removeEventListener('mousemove',onMove,true);
+    window.removeEventListener('mousemove',onDragMove,true);
+    window.removeEventListener('mouseup',onDragUp,true);
+    window.removeEventListener('click',onClick,true);
+    window.removeEventListener('wheel',onWheel,true);
+    window.removeEventListener('contextmenu',onContextMenu,true);
+    window.removeEventListener('hashchange',clearSelectionForNavigation,true);
+    window.removeEventListener('popstate',clearSelectionForNavigation,true);
+    window.removeEventListener('pagehide',clearSelectionForNavigation,true);
+    if(pollT)clearInterval(pollT);
+    selBoxes.forEach(b=>b.remove());
+    panel.remove();box.remove();delete window[FLAG];
+  });
+
+  async function poll(){
+    try{
+      const r=await fetch(SERVER_ORIGIN+'/state',{cache:'no-store'});
+      if(!r.ok)return;
+      const{selections}=await r.json();
+      if(!selections?.length){logEl.innerHTML='<div style="color:#94a3b8;font-size:12px;">No requests yet. INSPECT → click → Send.</div>';return;}
+      logEl.innerHTML=selections.slice(-8).reverse().map(s=>{
+        const chain=(s.target?.reactChain||[]).join(' ← ');
+        const label=chain||s.target?.cssPath||s.target?.tagName||'?';
+        const t=new Date(s.capturedAt).toLocaleTimeString();
+        return `<div style="margin-bottom:10px;padding:10px 12px;background:rgba(255,255,255,0.03);border-radius:9px;border-left:2px solid #00e5b0;">
+          <div style="font-size:10px;color:#94a3b8;margin-bottom:3px;">${esc(t)}</div>
+          <div style="font-size:11px;color:#00e5b0;font-family:ui-monospace,monospace;margin-bottom:4px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${esc(label)}</div>
+          <div style="font-size:12px;color:#f5f5f7;">${esc(s.instruction)}</div>
+        </div>`;
+      }).join('');
+    } catch{}
+  }
+  poll(); pollT=setInterval(poll,3000);
+  setStatus('Connected · ' + SERVER_ORIGIN);
+
+})();

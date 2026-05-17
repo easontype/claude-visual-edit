@@ -1,0 +1,27 @@
+{
+  "name": "claude-visual-edit",
+  "version": "0.1.0",
+  "description": "Claude-native visual editing bridge. Click any element in a live browser, describe the change — Claude uses React component chains, CSS Modules detection, and Tailwind class analysis to make a targeted source-code edit at the correct abstraction level.",
+  "author": {
+    "name": "Claude Code",
+    "email": "noreply@anthropic.com",
+    "url": "https://claude.ai"
+  },
+  "license": "MIT",
+  "keywords": ["ui", "visual-editing", "react", "tailwind", "css-modules", "frontend", "claude"],
+  "skills": "./skills/",
+  "interface": {
+    "displayName": "Claude Visual Edit",
+    "shortDescription": "Click → describe → Claude edits. React-aware, Tailwind-native, CSS Modules-smart.",
+    "longDescription": "A visual editing bridge built for Claude Code. Captures React fiber component names, CSS Modules selectors, Tailwind class groups, and stack context from clicked elements — then Claude makes a precise, minimal edit at the correct abstraction level. No blind subprocess automation.",
+    "developerName": "Claude Code",
+    "category": "Coding",
+    "capabilities": ["Interactive", "Read", "Write"],
+    "brandColor": "#00e5b0",
+    "defaultPrompt": [
+      "Start a visual editing session for this frontend repo.",
+      "Read the last clicked element and edit the source code.",
+      "Use claude-visual-edit to fix this component."
+    ]
+  }
+}
