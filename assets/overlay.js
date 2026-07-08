@@ -1,29 +1,29 @@
 /**
- * Claude Visual Edit — Extension content script
- * Runs in MAIN world (manifest "world": "MAIN"), so Chrome bypasses page CSP entirely.
- * No eval, no external script tags. All overlay logic is bundled here.
+ * Claude Visual Edit — overlay script
+ * Loaded via a plain <script src="http://127.0.0.1:PORT/overlay.js"> tag (or a
+ * bookmarklet that appends the same tag). No extension, no eval, no CSP tricks —
+ * this is the one and only overlay file, served directly by server.py.
  */
-(async function () {
+(function () {
   'use strict';
 
-  const PORTS = [48820, 48821, 48822];
-  const FLAG  = '__cve_on';
-  const NS    = '__cve_';
+  const FLAG = '__cve_on';
+  const NS   = '__cve_';
 
   if (window[FLAG]) return;
 
-  // ── 1. Find active Claude Visual Edit session (fingerprint-checked) ────
-  let SERVER_ORIGIN = null;
-  for (const port of PORTS) {
+  // ── 1. Server origin ────────────────────────────────────────────────────
+  // The script tag that loaded us is itself proof the server is alive —
+  // no /health round trip needed. document.currentScript is only reliable
+  // synchronously at parse time, so grab it immediately.
+  const SERVER_ORIGIN = (function () {
     try {
-      const r = await fetch('http://127.0.0.1:' + port + '/health', { cache: 'no-store' });
-      if (!r.ok) continue;
-      const data = await r.json();
-      if (data.server !== 'claude-visual-edit') continue; // 不是我的 server → 略過
-      SERVER_ORIGIN = 'http://127.0.0.1:' + port; break;
+      if (document.currentScript && document.currentScript.src) {
+        return new URL(document.currentScript.src).origin;
+      }
     } catch {}
-  }
-  if (!SERVER_ORIGIN) return; // No active session → stay invisible
+    return 'http://127.0.0.1:48820'; // fallback for bookmarklet / dynamic append edge cases
+  })();
 
   window[FLAG] = true;
 
@@ -42,14 +42,18 @@
     return s;
   })();
 
-  // ── 3. React fiber → component chain ──────────────────────────────────
-  function reactChain(el) {
+  // ── 3. React fiber helpers ──────────────────────────────────────────────
+  function fiberOf(el) {
     const fk = Object.keys(el).find(
       k => k.startsWith('__reactFiber') || k.startsWith('__reactInternalInstance')
     );
-    if (!fk) return [];
+    return fk ? el[fk] : null;
+  }
+  function reactChain(el) {
+    let f = fiberOf(el);
+    if (!f) return [];
     const seen = new Set(), chain = [];
-    let f = el[fk], d = 0;
+    let d = 0;
     while (f && d++ < 30) {
       const t = f.type;
       if (typeof t === 'function') {
@@ -62,6 +66,21 @@
       f = f.return;
     }
     return chain;
+  }
+  // Priority 0 locator: React's _debugSource (dev builds only) points straight
+  // at file:line. Walk fiber.return, then fiber._debugOwner, looking for it.
+  function sourceHint(el) {
+    let f = fiberOf(el);
+    if (!f) return null;
+    let d = 0;
+    while (f && d++ < 30) {
+      const src = f._debugSource;
+      if (src && src.fileName) {
+        return { file: src.fileName, line: src.lineNumber ?? null, column: src.columnNumber ?? null };
+      }
+      f = f.return || f._debugOwner;
+    }
+    return null; // React 19+ dropped _debugSource, or this is a production build
   }
 
   // ── 4. CSS Modules detection ───────────────────────────────────────────
@@ -126,6 +145,10 @@
   function esc(v) {
     return String(v||'').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
   }
+  function basename(p) {
+    if (!p) return '';
+    return String(p).split(/[\\/]/).pop();
+  }
 
   // ── 7. Hover overlay ───────────────────────────────────────────────────
   const box = document.createElement('div');
@@ -184,6 +207,7 @@
 <div style="padding:12px 14px;border-bottom:1px solid rgba(255,255,255,0.07);flex-shrink:0;min-height:78px;">
   <div style="font-size:10px;letter-spacing:0.08em;color:#94a3b8;margin-bottom:8px;">TARGET</div>
   <div id="${NS}el" style="font-size:12px;color:#94a3b8;font-family:ui-monospace,monospace;">Switch to INSPECT then click an element.</div>
+  <div id="${NS}src" style="margin-top:5px;font-size:11px;color:#38bdf8;font-family:ui-monospace,monospace;"></div>
   <div id="${NS}chain" style="margin-top:5px;font-size:11px;color:#00e5b0;"></div>
   <div id="${NS}mods" style="margin-top:3px;font-size:11px;color:#ff9f0a;"></div>
   <div id="${NS}hint" style="margin-top:5px;font-size:10px;color:#94a3b8;"></div>
@@ -210,7 +234,7 @@
 
   // ── 9. Refs ────────────────────────────────────────────────────────────
   const $ = id => panel.querySelector('#' + NS + id);
-  const elEl=$('el'), chainEl=$('chain'), modsEl=$('mods'), hintEl=$('hint');
+  const elEl=$('el'), srcEl=$('src'), chainEl=$('chain'), modsEl=$('mods'), hintEl=$('hint');
   const clsWrap=$('cls_wrap'), clsEl=$('cls');
   const qnEl=$('qn'), logEl=$('log'), promptEl=$('prompt'), statusEl=$('status');
   const browseBtn=$('browse'), inspectBtn=$('inspect');
@@ -233,6 +257,7 @@
 
   // ── 10. State ──────────────────────────────────────────────────────────
   let mode='browse', hovered=null, selected=null, selectedElements=[], depth=0, queue=[], altOn=false, pollT=null, collapsed=false;
+  let followUpTo=null; // selection id this next send should be tagged as a follow-up to
 
   const SEL_COLORS=['#00e5b0','#ff9f0a','#38bdf8','#f472b6'];
   const selBoxes=[];
@@ -254,7 +279,7 @@
   function renderTarget(el) {
     if (!el) {
       elEl.textContent='Switch to INSPECT then click an element.'; elEl.style.color='#94a3b8';
-      chainEl.textContent=''; modsEl.textContent=''; hintEl.textContent='';
+      srcEl.textContent=''; chainEl.textContent=''; modsEl.textContent=''; hintEl.textContent='';
       clsWrap.style.display='none'; return;
     }
     const tag=el.tagName.toLowerCase(), id_=el.id?'#'+el.id:'';
@@ -262,6 +287,8 @@
     const txt=(el.innerText||'').trim().replace(/\s+/g,' ').slice(0,60);
     elEl.style.color='#f5f5f7';
     elEl.textContent=tag+id_+(cls0?'.'+cls0:'')+(txt?`  "${txt}"`:``);
+    const src=sourceHint(el);
+    srcEl.textContent=src?`⌖ ${basename(src.file)}${src.line?':'+src.line:''}`:'';
     const chain=reactChain(el);
     chainEl.textContent=chain.length?'⬡ '+chain.join(' ← '):'';
     const mods=cssModules(Array.from(el.classList));
@@ -380,7 +407,7 @@
 
   function buildPayload(el,instruction){
     const r=el.getBoundingClientRect(), classList=Array.from(el.classList);
-    return {
+    const p={
       capturedAt:new Date().toISOString(), pageUrl:location.href, pageTitle:document.title,
       stack:STACK, viewport:{width:innerWidth,height:innerHeight}, instruction,
       target:{
@@ -390,12 +417,15 @@
         cssPath:cssPath(el),
         rect:{left:r.left,top:r.top,width:r.width,height:r.height},
         styles:captureStyles(el),
+        sourceHint:sourceHint(el),
         reactChain:reactChain(el),
         cssModules:cssModules(classList),
         dataAttributes:Object.fromEntries(Object.entries(el.dataset||{})),
         parentChain:(()=>{const chain=[];let c=el.parentElement;for(let i=0;i<4&&c;i++,c=c.parentElement)chain.push({tag:c.tagName?.toLowerCase(),id:c.id||null,classList:Array.from(c.classList).slice(0,5)});return chain;})(),
       }
     };
+    if (followUpTo) p.followUpTo = followUpTo;
+    return p;
   }
 
   let queue_=[];
@@ -431,6 +461,7 @@
       for(const p of batch)
         await fetch(SERVER_ORIGIN+'/selection',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(p)});
       promptEl.value='';queue_=[];renderQCount();
+      followUpTo=null; promptEl.placeholder='Describe the change — e.g. make this button smaller, ghost variant';
       clearSelection(`✓ ${batch.length} request${batch.length>1?'s':''} sent.`,'#00e5b0');
       await poll();
     } catch { setStatus('Send failed — is the server running?','#ff453a'); }
@@ -453,22 +484,47 @@
     panel.remove();box.remove();delete window[FLAG];
   });
 
+  // ── 11. "再調" follow-up ─────────────────────────────────────────────────
+  function startFollowUp(selectionId){
+    followUpTo=selectionId||null;
+    promptEl.placeholder='接續上一次修改繼續描述…';
+    promptEl.focus();
+    setStatus('Follow-up mode — describe the next tweak.','#38bdf8');
+  }
+
   async function poll(){
     try{
       const r=await fetch(SERVER_ORIGIN+'/state',{cache:'no-store'});
       if(!r.ok)return;
-      const{selections}=await r.json();
-      if(!selections?.length){logEl.innerHTML='<div style="color:#94a3b8;font-size:12px;">No requests yet. INSPECT → click → Send.</div>';return;}
-      logEl.innerHTML=selections.slice(-8).reverse().map(s=>{
+      const{selections,acks}=await r.json();
+      const items=[
+        ...(selections||[]).map(s=>({kind:'selection',t:s.capturedAt,data:s})),
+        ...(acks||[]).map(a=>({kind:'ack',t:a.ackedAt,data:a})),
+      ].sort((a,b)=>new Date(a.t)-new Date(b.t));
+      if(!items.length){logEl.innerHTML='<div style="color:#94a3b8;font-size:12px;">No requests yet. INSPECT → click → Send.</div>';return;}
+      logEl.innerHTML=items.slice(-12).reverse().map(item=>{
+        const tm=item.t?new Date(item.t).toLocaleTimeString():'';
+        if(item.kind==='ack'){
+          const a=item.data;
+          return `<div style="margin-bottom:10px;padding:10px 12px;background:rgba(0,229,176,0.06);border-radius:9px;border-left:3px solid #00e5b0;">
+            <div style="font-size:10px;color:#94a3b8;margin-bottom:3px;">${esc(tm)}</div>
+            <div style="font-size:12px;color:#00e5b0;margin-bottom:4px;">✅ ${esc(a.message||'Done.')}</div>
+            ${(a.files&&a.files.length)?`<div style="font-size:11px;color:#94a3b8;font-family:ui-monospace,monospace;margin-bottom:6px;">${esc(a.files.join(', '))}</div>`:''}
+            <button data-followup="${esc(a.selectionId||'')}" class="${NS}followup-btn" style="border:1px solid rgba(255,255,255,0.12);border-radius:7px;padding:5px 10px;background:transparent;color:#cbd5e1;cursor:pointer;font-size:11px;">再調 →</button>
+          </div>`;
+        }
+        const s=item.data;
         const chain=(s.target?.reactChain||[]).join(' ← ');
         const label=chain||s.target?.cssPath||s.target?.tagName||'?';
-        const t=new Date(s.capturedAt).toLocaleTimeString();
         return `<div style="margin-bottom:10px;padding:10px 12px;background:rgba(255,255,255,0.03);border-radius:9px;border-left:2px solid #00e5b0;">
-          <div style="font-size:10px;color:#94a3b8;margin-bottom:3px;">${esc(t)}</div>
+          <div style="font-size:10px;color:#94a3b8;margin-bottom:3px;">${esc(tm)}</div>
           <div style="font-size:11px;color:#00e5b0;font-family:ui-monospace,monospace;margin-bottom:4px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${esc(label)}</div>
           <div style="font-size:12px;color:#f5f5f7;">${esc(s.instruction)}</div>
         </div>`;
       }).join('');
+      logEl.querySelectorAll('.'+NS+'followup-btn').forEach(btn=>{
+        btn.addEventListener('click',()=>startFollowUp(btn.getAttribute('data-followup')));
+      });
     } catch{}
   }
   poll(); pollT=setInterval(poll,3000);

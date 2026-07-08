@@ -1,5 +1,12 @@
 # CSP Rules — Pitfalls When Developing This Extension
 
+> **Historical note (v0.2+):** as of v0.2 this project no longer uses a Chrome
+> extension — the overlay is injected via a plain `<script src="http://127.0.0.1:48820/overlay.js">`
+> tag (or a bookmarklet), served directly by `server.py`. No `eval()`, no MAIN-world
+> content script, no extension CSP layer. The extension/eval pitfalls documented below
+> are no longer applicable to the current architecture; this file is kept as a pitfall
+> reference for anyone building a similar browser-injection tool.
+
 ## Root Cause
 
 Browsers enforce Content Security Policy (CSP) at two independent layers:

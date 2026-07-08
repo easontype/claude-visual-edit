@@ -12,10 +12,14 @@ sys.stdout.reconfigure(encoding='utf-8')
 def summarize(payload: dict) -> dict:
     t = payload.get("target", {})
     return {
+        "id":             payload.get("id"),
+        "followUpTo":     payload.get("followUpTo"),
         "instruction":    payload.get("instruction"),
         "capturedAt":     payload.get("capturedAt"),
         "pageUrl":        payload.get("pageUrl"),
         "stack":          payload.get("stack", []),
+        # Priority 0: React _debugSource → file:line, skip grep entirely
+        "sourceHint":     t.get("sourceHint"),
         # Priority 1: React component chain → grep for component name
         "reactChain":     t.get("reactChain", []),
         # Priority 2: CSS Modules → find ComponentName.module.css

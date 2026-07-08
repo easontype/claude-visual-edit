@@ -1,6 +1,6 @@
 {
   "name": "claude-visual-edit",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "Claude-native visual editing bridge. Click any element in a live browser, describe the change — Claude uses React component chains, CSS Modules detection, and Tailwind class analysis to make a targeted source-code edit at the correct abstraction level.",
   "author": {
     "name": "Claude Code",

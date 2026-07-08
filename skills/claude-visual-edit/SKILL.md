@@ -19,13 +19,28 @@ Use when the user clicks a running page element and describes a UI change withou
 
 Run with `run_in_background: true`. The server binds on `http://127.0.0.1:48820` by default.
 
-### Step 2 — Tell the user to inject
+### Step 2 — Inject the overlay
+
+Check whether the target project's layout / entry point already has the overlay
+`<script>` tag. If not, add it (dev-only — safe to commit, it fails silently
+when the server isn't running):
+
+- **Next.js App Router** — add to `app/layout.tsx`:
+  ```jsx
+  <script src="http://127.0.0.1:48820/overlay.js" async />
+  ```
+- **Other frameworks** — add the equivalent tag to the main HTML entry point
+  (e.g. `index.html`, `public/index.html`).
+
+Reload the page — the overlay panel appears automatically. No extension, no
+console, no `eval`.
+
+**Bookmarklet fallback** (when editing the entry file isn't convenient): drag
+this into the bookmarks bar and click it on the target page instead —
 
 ```javascript
-fetch('http://127.0.0.1:48820/inject.js').then(r => r.text()).then(eval)
+javascript:(()=>{const s=document.createElement('script');s.src='http://127.0.0.1:48820/overlay.js';document.body.appendChild(s)})()
 ```
-
-Paste this into the browser console on the target page.
 
 ### Step 3 — User selects and sends
 
@@ -47,6 +62,15 @@ Paste this into the browser console on the target page.
 ### Step 5 — Find the source (priority order)
 
 The payload includes Claude-specific fields. Use them in this exact priority:
+
+#### Priority 0. `sourceHint` — direct file:line from React `_debugSource`
+
+Example: `{ "file": "src/components/SubmitButton.tsx", "line": 42, "column": 6 }`
+
+When present, this is exact — open the file at that line directly, no `grep`
+needed. It comes from React's dev-build fiber metadata, so it's `null` on
+React 19+ (which dropped `_debugSource`) or production builds. When `null`,
+fall through to the priorities below.
 
 #### A. `reactChain` — React component names from the fiber tree
 
@@ -84,6 +108,13 @@ When no React info is available:
 1. Run `tsc --noEmit` (if TypeScript) to confirm no type errors
 2. Show the exact diff: file path + line range changed
 3. Explain: was this a component edit or a call-site override?
+4. Report back through the ack loop so the panel shows ✅:
+   ```powershell
+   <plugin_dir>\scripts\claude-visual-edit.ps1 ack -RepoPath <path> -Message "已改 <summary>" -Files <path\to\file.tsx>
+   ```
+   The overlay polls `/state` every 3s and shows the ack with a "再調"
+   (follow-up) button — clicking it lets the user describe the next tweak
+   without re-selecting the element.
 
 ---
 
@@ -91,6 +122,7 @@ When no React info is available:
 
 | Situation | Action |
 |---|---|
+| `sourceHint` present | open `file:line` directly, skip grep |
 | `reactChain` non-empty | grep component name → edit component or call site |
 | `cssModules` present | find `.module.css` → edit selector |
 | `stack` has Tailwind | change className utilities, never add `<style>` |
