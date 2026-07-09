@@ -10,6 +10,10 @@ sys.stdout.reconfigure(encoding='utf-8')
 
 
 def summarize(payload: dict) -> dict:
+    # undoRequest is a revert signal, not a selection — pass it through untouched
+    # so `type` / `undoAckId` / `files` / `message` stay visible (SKILL.md Step 7).
+    if payload.get("type") == "undoRequest":
+        return payload
     t = payload.get("target", {})
     return {
         "id":             payload.get("id"),
