@@ -85,6 +85,17 @@ project's idiom (Tailwind → nearest utility, e.g. `24px → pt-6`; CSS Modules
 edit the selector) rather than copying raw px/rgb. **取消還原** reverts every
 inline preview and restores the original text.
 
+## DESIGN.md token alignment
+
+If the target repo has a design-system doc (`DESIGN.md` / `DESIGN-*.md`), Claude
+reads its color, spacing, radius, and typography tokens **before** translating an
+edit and maps each changed value to the nearest token (color by perceptual
+nearness, spacing/radius by nearest scale step) — so every visual change resolves
+to a token, never a hardcoded value. It names the mapping in the ack (e.g.
+`#1d4ed8 → token primary-600`); when nothing is close enough it uses the raw value
+but flags it as off-system. Repos without a design doc keep the ADJUST-mode idiom
+translation unchanged.
+
 ## Architecture
 
 ```

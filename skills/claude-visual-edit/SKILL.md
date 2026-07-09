@@ -83,6 +83,25 @@ authoritative intent and translate it — **never copy raw px/rgb into the sourc
 - An `instruction` may still accompany the diff (extra intent, e.g. "同組按鈕都要改");
   honour it alongside the diff.
 
+#### DESIGN.md token alignment (check first)
+
+**Before** translating `visualDiff`, look for a design-system doc at the target
+repo root: `DESIGN.md` or `DESIGN-*.md`. If one exists, read its color / spacing /
+radius / typography tokens **first**, then map each changed value to the nearest
+token:
+
+- **Color** → perceptual nearness (closest hue/lightness token).
+- **Spacing / radius / font-size** → nearest scale step.
+- Within reasonable distance → use the **token**, and say so in the ack
+  (e.g. "#1d4ed8 → token `primary-600`", "24px → spacing token `--space-6`").
+- No close token → fall back to the raw value **but flag it in the ack as
+  off-system** (e.g. "no matching token — used `#1d4ed8` raw").
+
+The token then feeds the normal translation: on Tailwind that means the utility
+mapped to that token (a project mapping `blue-700` to `primary-600` → prefer the
+semantic class the design system exposes). **No DESIGN.md → the rules above apply
+unchanged** (nearest Tailwind utility / CSS-Modules selector / minimal change).
+
 The source-location priority list below still applies to *find the file* — the
 `visualDiff` only decides *what* to write once you're there.
 
