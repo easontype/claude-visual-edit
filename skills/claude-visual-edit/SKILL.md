@@ -86,6 +86,31 @@ authoritative intent and translate it — **never copy raw px/rgb into the sourc
 The source-location priority list below still applies to *find the file* — the
 `visualDiff` only decides *what* to write once you're there.
 
+#### Breakpoint + dark-mode `context`
+
+Every payload carries a `context` object describing the browser state when the
+selection was made:
+
+```json
+"context": { "viewport": { "width": 390, "height": 844 }, "colorScheme": "dark", "darkModeSource": "class" }
+```
+
+Use it to scope the edit to the right variant instead of breaking the default:
+
+- **Viewport width** (Tailwind projects):
+  - `< 768` (mobile preview) → the change likely belongs to the **base**
+    (mobile-first) classes, with the existing desktop styling moved to `md:`/`lg:`,
+    or expressed as a `max-md:` override so desktop stays intact.
+  - `≥ 768` → apply the change behind an `md:`/`lg:` prefix so the mobile layout
+    is untouched.
+- **`colorScheme: "dark"` + `darkModeSource: "class"`** (class-based dark mode) →
+  color changes get the `dark:` variant (e.g. `dark:bg-blue-700`), not the base
+  color. `darkModeSource: "media"` means the site follows the OS setting; prefer
+  a `dark:` variant only if the project already uses one, otherwise note it.
+- When the intended scope is **ambiguous**, ask via the ack message which scope
+  was meant, and default to the **safest (scoped)** option — never widen a change
+  to break a variant the user wasn't previewing.
+
 ### Step 5 — Find the source (priority order)
 
 The payload includes Claude-specific fields. Use them in this exact priority:

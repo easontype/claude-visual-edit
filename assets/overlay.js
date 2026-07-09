@@ -554,11 +554,24 @@
     }catch{setStatus('Send failed — is the server running?','#ff453a');}
   }
 
+  // Breakpoint + dark-mode context, sampled per selection so edits made while
+  // previewing mobile width / dark mode can target the right variant.
+  function pageContext(){
+    const root=document.documentElement, body=document.body;
+    let colorScheme='light', darkModeSource=null;
+    if((root&&root.classList.contains('dark'))||(body&&body.classList.contains('dark'))){
+      colorScheme='dark'; darkModeSource='class';
+    }else if(window.matchMedia&&matchMedia('(prefers-color-scheme: dark)').matches){
+      colorScheme='dark'; darkModeSource='media';
+    }
+    return {viewport:{width:innerWidth,height:innerHeight}, colorScheme, darkModeSource};
+  }
+
   function buildPayload(el,instruction){
     const r=el.getBoundingClientRect(), classList=Array.from(el.classList);
     const p={
       capturedAt:new Date().toISOString(), pageUrl:location.href, pageTitle:document.title,
-      stack:STACK, viewport:{width:innerWidth,height:innerHeight}, instruction,
+      stack:STACK, viewport:{width:innerWidth,height:innerHeight}, context:pageContext(), instruction,
       target:{
         tagName:el.tagName.toLowerCase(), id:el.id||null, classList,
         text:(el.innerText||'').trim().replace(/\s+/g,' ').slice(0,500),

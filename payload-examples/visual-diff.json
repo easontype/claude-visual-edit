@@ -5,6 +5,11 @@
   "pageTitle": "Checkout",
   "stack": ["Next.js", "React", "Tailwind"],
   "viewport": { "width": 1440, "height": 900 },
+  "context": {
+    "viewport": { "width": 1440, "height": 900 },
+    "colorScheme": "light",
+    "darkModeSource": null
+  },
   "instruction": "同組的主要按鈕都要一致",
   "visualDiff": {
     "styles": {
