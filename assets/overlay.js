@@ -197,6 +197,7 @@
 <div style="display:flex;gap:6px;padding:10px 14px;border-bottom:1px solid rgba(255,255,255,0.07);flex-shrink:0;">
   <button id="${NS}browse" style="flex:1;border:1px solid rgba(255,255,255,0.1);border-radius:8px;padding:7px 10px;cursor:pointer;font-size:11px;font-weight:700;letter-spacing:0.05em;background:rgba(0,229,176,0.12);color:#00e5b0;">BROWSE</button>
   <button id="${NS}inspect" style="flex:1;border:1px solid rgba(255,255,255,0.1);border-radius:8px;padding:7px 10px;cursor:pointer;font-size:11px;font-weight:700;letter-spacing:0.05em;background:transparent;color:#94a3b8;">INSPECT</button>
+  <button id="${NS}adjust" style="flex:1;border:1px solid rgba(255,255,255,0.1);border-radius:8px;padding:7px 10px;cursor:pointer;font-size:11px;font-weight:700;letter-spacing:0.05em;background:transparent;color:#94a3b8;">ADJUST</button>
   <button id="${NS}help" title="Help" style="border:1px solid rgba(255,255,255,0.1);border-radius:8px;padding:7px 9px;cursor:pointer;font-size:11px;font-weight:700;background:transparent;color:#94a3b8;">?</button>
 </div>
 <div id="${NS}help_panel" style="display:none;padding:9px 14px;border-bottom:1px solid rgba(255,255,255,0.07);flex-shrink:0;font-size:11px;line-height:1.9;color:#cbd5e1;">
@@ -215,6 +216,14 @@
 <div id="${NS}cls_wrap" style="padding:10px 14px;border-bottom:1px solid rgba(255,255,255,0.07);flex-shrink:0;display:none;">
   <div style="font-size:10px;letter-spacing:0.08em;color:#94a3b8;margin-bottom:8px;">CLASSES</div>
   <div id="${NS}cls" style="font-size:11px;line-height:1.9;font-family:ui-monospace,monospace;"></div>
+</div>
+<div id="${NS}adjust_wrap" style="padding:12px 14px;border-bottom:1px solid rgba(255,255,255,0.07);flex-shrink:0;display:none;max-height:320px;overflow:auto;">
+  <div style="font-size:10px;letter-spacing:0.08em;color:#94a3b8;margin-bottom:8px;">ADJUST</div>
+  <div id="${NS}adjust_body" style="font-size:11px;"></div>
+  <div style="display:flex;gap:8px;margin-top:10px;">
+    <button id="${NS}adj_confirm" style="flex:1;border:0;border-radius:9px;padding:8px 10px;background:#00e5b0;color:#042f2e;font-weight:700;cursor:pointer;font-size:11px;">確認送出</button>
+    <button id="${NS}adj_cancel" style="border:1px solid rgba(255,255,255,0.12);border-radius:9px;padding:8px 12px;background:transparent;color:#cbd5e1;cursor:pointer;font-size:11px;white-space:nowrap;">取消還原</button>
+  </div>
 </div>
 <div style="display:flex;align-items:center;justify-content:space-between;padding:7px 14px;border-bottom:1px solid rgba(255,255,255,0.07);flex-shrink:0;">
   <span style="font-size:11px;color:#94a3b8;">Queue <span id="${NS}qn">0</span></span>
@@ -237,7 +246,8 @@
   const elEl=$('el'), srcEl=$('src'), chainEl=$('chain'), modsEl=$('mods'), hintEl=$('hint');
   const clsWrap=$('cls_wrap'), clsEl=$('cls');
   const qnEl=$('qn'), logEl=$('log'), promptEl=$('prompt'), statusEl=$('status');
-  const browseBtn=$('browse'), inspectBtn=$('inspect');
+  const browseBtn=$('browse'), inspectBtn=$('inspect'), adjustBtn=$('adjust');
+  const adjustWrap=$('adjust_wrap'), adjustBody=$('adjust_body');
 
   $('stack').textContent = STACK.join(' · ');
 
@@ -307,15 +317,18 @@
   }
 
   function setMode(m) {
+    if (m==='adjust' && !selected) { setStatus('先切 INSPECT 點一個元素再 ADJUST。','#ff453a'); return; }
+    if (mode==='adjust' && m!=='adjust') revertAdjust();
     mode=m;
-    browseBtn.style.background=m==='browse'?'rgba(0,229,176,0.12)':'transparent';
-    browseBtn.style.color=m==='browse'?'#00e5b0':'#94a3b8';
-    inspectBtn.style.background=m==='inspect'?'rgba(0,229,176,0.12)':'transparent';
-    inspectBtn.style.color=m==='inspect'?'#00e5b0':'#94a3b8';
+    const tab=(btn,on)=>{btn.style.background=on?'rgba(0,229,176,0.12)':'transparent';btn.style.color=on?'#00e5b0':'#94a3b8';};
+    tab(browseBtn,m==='browse'); tab(inspectBtn,m==='inspect'); tab(adjustBtn,m==='adjust');
+    adjustWrap.style.display=m==='adjust'?'block':'none';
     if (m==='browse') clearSelection('Browse mode.', '#94a3b8');
+    if (m==='adjust') buildAdjust();
   }
   browseBtn.addEventListener('click',()=>setMode('browse'));
   inspectBtn.addEventListener('click',()=>setMode('inspect'));
+  adjustBtn.addEventListener('click',()=>setMode('adjust'));
   $('collapse').addEventListener('click',()=>{
     collapsed=!collapsed;
     panel.style.transition='transform 180ms ease';
@@ -404,6 +417,142 @@
   };
   historyWrap('pushState');
   historyWrap('replaceState');
+
+  // ── ADJUST mode ────────────────────────────────────────────────────────
+  // Live direct-manipulation of the locked element. before-values are captured
+  // from getComputedStyle when the panel opens; only user-touched props ship.
+  const PX_PROPS=[
+    ['paddingTop','padding ↑'],['paddingRight','padding →'],['paddingBottom','padding ↓'],['paddingLeft','padding ←'],
+    ['marginTop','margin ↑'],['marginRight','margin →'],['marginBottom','margin ↓'],['marginLeft','margin ←'],
+    ['fontSize','font-size'],['borderRadius','radius'],['width','width'],['height','height'],
+  ];
+  const COLOR_PROPS=[['color','文字色'],['backgroundColor','背景色']];
+  let adjust=null; // { el, before:{}, changed:Set, savedInline:{}, textBefore, textAfter }
+
+  function pxNum(v){const n=parseFloat(v);return Number.isFinite(n)?Math.round(n):0;}
+  function rgbToHex(v){
+    const m=String(v).match(/rgba?\(([^)]+)\)/);
+    if(!m)return'#000000';
+    const p=m[1].split(',').map(s=>parseFloat(s));
+    const h=n=>Math.max(0,Math.min(255,Math.round(n||0))).toString(16).padStart(2,'0');
+    return '#'+h(p[0])+h(p[1])+h(p[2]);
+  }
+  function markChanged(prop){adjust.changed.add(prop);}
+
+  function buildAdjust(){
+    if(!selected)return;
+    const el=selected, cs=getComputedStyle(el);
+    const before={};
+    PX_PROPS.forEach(([p])=>before[p]=cs[p]);
+    COLOR_PROPS.forEach(([p])=>before[p]=cs[p]);
+    const savedInline={};
+    [...PX_PROPS,...COLOR_PROPS].forEach(([p])=>savedInline[p]=el.style[p]);
+    adjust={el,before,changed:new Set(),savedInline,textBefore:(el.innerText||''),textAfter:null,editing:false};
+
+    let html='<div style="display:grid;grid-template-columns:1fr 1fr;gap:6px 10px;">';
+    PX_PROPS.forEach(([prop,label])=>{
+      const v=pxNum(before[prop]);
+      html+=`<div style="display:flex;align-items:center;gap:5px;">
+        <span style="flex:1;color:#94a3b8;font-size:10px;font-family:ui-monospace,monospace;">${esc(label)}</span>
+        <button data-adj-step="${prop}" data-dir="-1" style="border:1px solid rgba(255,255,255,0.12);background:transparent;color:#cbd5e1;border-radius:5px;width:20px;height:22px;cursor:pointer;font-size:12px;line-height:1;">−</button>
+        <input data-adj-num="${prop}" value="${v}" inputmode="numeric" style="width:42px;text-align:center;border:1px solid rgba(255,255,255,0.1);background:rgba(255,255,255,0.04);color:#f5f5f7;border-radius:5px;height:22px;font-size:11px;font-family:ui-monospace,monospace;box-sizing:border-box;">
+        <button data-adj-step="${prop}" data-dir="1" style="border:1px solid rgba(255,255,255,0.12);background:transparent;color:#cbd5e1;border-radius:5px;width:20px;height:22px;cursor:pointer;font-size:12px;line-height:1;">+</button>
+      </div>`;
+    });
+    html+='</div><div style="display:flex;gap:14px;margin-top:10px;">';
+    COLOR_PROPS.forEach(([prop,label])=>{
+      html+=`<label style="display:flex;align-items:center;gap:6px;color:#94a3b8;font-size:10px;">${esc(label)}
+        <input type="color" data-adj-color="${prop}" value="${rgbToHex(before[prop])}" style="width:26px;height:22px;border:1px solid rgba(255,255,255,0.1);border-radius:5px;background:transparent;cursor:pointer;padding:0;"></label>`;
+    });
+    html+=`</div><button id="${NS}adj_text" style="margin-top:10px;border:1px solid rgba(255,255,255,0.12);border-radius:7px;padding:6px 10px;background:transparent;color:#cbd5e1;cursor:pointer;font-size:11px;">✎ 編輯文字</button>`;
+    html+=`<textarea id="${NS}adj_instr" placeholder="額外意圖（選填）— 例：同組按鈕都要改" style="width:100%;height:40px;resize:vertical;margin-top:10px;border:1px solid rgba(255,255,255,0.1);border-radius:8px;background:rgba(255,255,255,0.04);color:#f5f5f7;padding:7px 9px;box-sizing:border-box;font-size:11px;font-family:inherit;outline:none;"></textarea>`;
+    adjustBody.innerHTML=html;
+
+    adjustBody.querySelectorAll('[data-adj-step]').forEach(btn=>{
+      btn.addEventListener('click',()=>{
+        const prop=btn.getAttribute('data-adj-step'), dir=+btn.getAttribute('data-dir');
+        const inp=adjustBody.querySelector(`[data-adj-num="${prop}"]`);
+        const nv=(parseInt(inp.value,10)||0)+dir;
+        inp.value=nv; applyPx(prop,nv);
+      });
+    });
+    adjustBody.querySelectorAll('[data-adj-num]').forEach(inp=>{
+      inp.addEventListener('input',()=>applyPx(inp.getAttribute('data-adj-num'),parseInt(inp.value,10)||0));
+    });
+    adjustBody.querySelectorAll('[data-adj-color]').forEach(inp=>{
+      inp.addEventListener('input',()=>{const prop=inp.getAttribute('data-adj-color');adjust.el.style[prop]=inp.value;markChanged(prop);});
+    });
+    $('adj_text').addEventListener('click',startTextEdit);
+    setStatus('ADJUST — 直接調整，確認後送出精確 diff。','#38bdf8');
+  }
+
+  function applyPx(prop,n){adjust.el.style[prop]=n+'px';markChanged(prop);}
+
+  function startTextEdit(){
+    if(!adjust)return;
+    const el=adjust.el;
+    adjust.editing=true;
+    el.setAttribute('contenteditable','true');
+    el.focus();
+    setStatus('編輯文字中 — Enter 或點外面結束。','#38bdf8');
+    const end=()=>{
+      el.removeAttribute('contenteditable');
+      adjust.textAfter=(el.innerText||'');
+      adjust.editing=false;
+      el.removeEventListener('blur',end);
+      el.removeEventListener('keydown',onKey);
+      setStatus('文字已更新。','#00e5b0');
+    };
+    const onKey=(e)=>{if(e.key==='Enter'&&!e.shiftKey){e.preventDefault();el.blur();}};
+    el.addEventListener('blur',end);
+    el.addEventListener('keydown',onKey);
+  }
+
+  function revertAdjust(){
+    if(!adjust)return;
+    const el=adjust.el;
+    if(adjust.editing){el.removeAttribute('contenteditable');adjust.editing=false;}
+    [...PX_PROPS,...COLOR_PROPS].forEach(([p])=>{el.style[p]=adjust.savedInline[p]||'';});
+    if(adjust.textBefore!=null && el.innerText!==adjust.textBefore) el.innerText=adjust.textBefore;
+    adjust=null;
+    adjustBody.innerHTML='';
+  }
+
+  function adjustDiff(){
+    if(!adjust||(!adjust.changed.size && adjust.textAfter==null))return null;
+    const diff={};
+    if(adjust.changed.size){
+      const cs=getComputedStyle(adjust.el), styles={};
+      adjust.changed.forEach(p=>{styles[p]={before:adjust.before[p],after:cs[p]};});
+      diff.styles=styles;
+    }
+    if(adjust.textAfter!=null && adjust.textAfter!==adjust.textBefore)
+      diff.text={before:adjust.textBefore,after:adjust.textAfter};
+    return Object.keys(diff).length?diff:null;
+  }
+
+  $('adj_confirm').addEventListener('click',()=>{
+    if(!adjust){setStatus('沒有可送出的調整。','#ff453a');return;}
+    const diff=adjustDiff();
+    if(!diff){setStatus('尚未有任何更動。','#ff453a');return;}
+    const instr=($('adj_instr')?.value||'').trim();
+    sendAdjust(adjust.el,instr,diff);
+  });
+  $('adj_cancel').addEventListener('click',()=>{revertAdjust();setStatus('已還原調整。','#94a3b8');setMode('inspect');});
+
+  async function sendAdjust(el,instr,diff){
+    const p=buildPayload(el,instr||'（直接調整）視覺 diff 見 visualDiff');
+    p.visualDiff=diff;
+    setStatus('Sending…','#00e5b0');
+    try{
+      await fetch(SERVER_ORIGIN+'/clear',{method:'POST'});
+      await fetch(SERVER_ORIGIN+'/selection',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(p)});
+      adjust=null; adjustBody.innerHTML='';
+      setMode('inspect');
+      clearSelection('✓ 調整已送出。','#00e5b0');
+      await poll();
+    }catch{setStatus('Send failed — is the server running?','#ff453a');}
+  }
 
   function buildPayload(el,instruction){
     const r=el.getBoundingClientRect(), classList=Array.from(el.classList);
