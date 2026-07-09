@@ -1,0 +1,55 @@
+{
+  "id": "a1b2c3d4",
+  "capturedAt": "2026-07-10T04:12:33.512Z",
+  "pageUrl": "http://localhost:3000/checkout",
+  "pageTitle": "Checkout",
+  "stack": ["Next.js", "React", "Tailwind"],
+  "viewport": { "width": 1440, "height": 900 },
+  "instruction": "同組的主要按鈕都要一致",
+  "visualDiff": {
+    "styles": {
+      "paddingTop":       { "before": "16px",           "after": "24px" },
+      "paddingBottom":    { "before": "16px",           "after": "24px" },
+      "borderRadius":     { "before": "8px",            "after": "12px" },
+      "backgroundColor":  { "before": "rgb(9, 9, 11)",  "after": "#1d4ed8" }
+    },
+    "text": { "before": "送出", "after": "立即送出" }
+  },
+  "target": {
+    "tagName": "button",
+    "id": null,
+    "classList": ["px-4", "py-4", "rounded-lg", "bg-zinc-950", "text-white", "font-semibold"],
+    "text": "送出",
+    "htmlSnippet": "<button class=\"px-4 py-4 rounded-lg bg-zinc-950 text-white font-semibold\">送出</button>",
+    "cssPath": "main > form > div.actions > button",
+    "rect": { "left": 520, "top": 640, "width": 128, "height": 56 },
+    "styles": {
+      "display": "inline-flex",
+      "position": "static",
+      "width": "128px",
+      "height": "56px",
+      "padding": "16px",
+      "margin": "0px",
+      "fontSize": "16px",
+      "fontWeight": "600",
+      "lineHeight": "24px",
+      "color": "rgb(255, 255, 255)",
+      "backgroundColor": "rgb(9, 9, 11)",
+      "borderRadius": "8px",
+      "boxShadow": "none",
+      "flexDirection": "row",
+      "alignItems": "center",
+      "justifyContent": "center",
+      "gap": "normal"
+    },
+    "sourceHint": { "file": "src/components/SubmitButton.tsx", "line": 42, "column": 6 },
+    "reactChain": ["SubmitButton", "CheckoutForm", "CheckoutPage"],
+    "cssModules": [],
+    "dataAttributes": {},
+    "parentChain": [
+      { "tag": "div", "id": null, "classList": ["actions", "flex", "gap-3"] },
+      { "tag": "form", "id": null, "classList": [] },
+      { "tag": "main", "id": null, "classList": ["container"] }
+    ]
+  }
+}

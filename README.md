@@ -59,6 +59,32 @@ scripts\claude-visual-edit.ps1 ack -RepoPath D:\your-frontend-repo -Message "已
 The panel (polling every 3 s) shows ✅ + changed files + a 再調 button to describe
 the next tweak without re-selecting.
 
+## ADJUST mode
+
+Instead of describing a change in words, lock an element (INSPECT → click) then
+switch to the **ADJUST** tab and tweak it live:
+
+- `±` steppers for padding (T/R/B/L), margin (T/R/B/L), font-size, border-radius,
+  width, height
+- native color pickers for text and background color
+- **✎ 編輯文字** to edit the element's text inline (Enter or blur ends editing)
+
+Every change previews instantly via inline styles. **確認送出** posts the normal
+locator payload plus a `visualDiff` with a `{ before, after }` for each property
+you actually touched (before values come from `getComputedStyle` at lock time):
+
+```json
+"visualDiff": {
+  "styles": { "paddingTop": { "before": "16px", "after": "24px" } },
+  "text":   { "before": "送出", "after": "立即送出" }
+}
+```
+
+Claude treats `visualDiff` as authoritative intent and translates it to the
+project's idiom (Tailwind → nearest utility, e.g. `24px → pt-6`; CSS Modules →
+edit the selector) rather than copying raw px/rgb. **取消還原** reverts every
+inline preview and restores the original text.
+
 ## Architecture
 
 ```

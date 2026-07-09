@@ -15,6 +15,9 @@ def summarize(payload: dict) -> dict:
         "id":             payload.get("id"),
         "followUpTo":     payload.get("followUpTo"),
         "instruction":    payload.get("instruction"),
+        # Direct-manipulation intent from ADJUST mode — authoritative before/after
+        # diff. When present, translate it to the project's idiom (see SKILL.md).
+        "visualDiff":     payload.get("visualDiff"),
         "capturedAt":     payload.get("capturedAt"),
         "pageUrl":        payload.get("pageUrl"),
         "stack":          payload.get("stack", []),

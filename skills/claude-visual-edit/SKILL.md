@@ -59,6 +59,33 @@ javascript:(()=>{const s=document.createElement('script');s.src='http://127.0.0.
 > **Monitor mode**: instead of manual `read`, use `/loop` to watch continuously —
 > Claude polls `/last` every few seconds and acts as soon as a new selection arrives.
 
+### Step 4.5 — `visualDiff` (ADJUST mode — authoritative intent)
+
+When the payload has a `visualDiff` object, the user adjusted the element **live**
+in the browser (ADJUST mode) instead of describing the change. Treat it as the
+authoritative intent and translate it — **never copy raw px/rgb into the source**.
+
+- `visualDiff.styles` → each entry is `{ before, after }` for one CSS property.
+  Translate each to the project's idiom:
+  - **Tailwind stack** → nearest utility step, not an arbitrary value.
+    e.g. `paddingTop 16px → 24px` becomes `pt-6` (24px = `6` on the 4px scale);
+    `borderRadius → 12px` becomes `rounded-xl`; a color `after` maps to the
+    nearest palette token (`#1d4ed8 → bg-blue-700`).
+  - **CSS Modules** → edit the mapped `.module.css` selector's declaration.
+  - **else** → a minimal inline/CSS change using the `after` value.
+- `visualDiff.text` → exact string replacement of `before` with `after` in the
+  located JSX/HTML (do not restyle, just swap the text).
+- Only translate the properties present in `visualDiff` — the user touched exactly
+  those. **Never write the raw computed value** when a scale step / token is
+  within reasonable distance; state the mapping in the ack (e.g. "24px → `pt-6`").
+- The browser preview is inline-style only and disappears on HMR/reload — there
+  is **no cleanup edit** to make on the page; only the source edit matters.
+- An `instruction` may still accompany the diff (extra intent, e.g. "同組按鈕都要改");
+  honour it alongside the diff.
+
+The source-location priority list below still applies to *find the file* — the
+`visualDiff` only decides *what* to write once you're there.
+
 ### Step 5 — Find the source (priority order)
 
 The payload includes Claude-specific fields. Use them in this exact priority:
