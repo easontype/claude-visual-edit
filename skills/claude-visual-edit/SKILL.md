@@ -168,6 +168,30 @@ When no React info is available:
    (follow-up) button — clicking it lets the user describe the next tweak
    without re-selecting the element.
 
+### Step 7 — Undo requests (復原)
+
+Each ✅ ack entry in the panel has a **復原** button. Clicking it POSTs an
+`undoRequest` through the normal `/selection` mailbox — so it lands in
+`last.json` like any selection and the monitor loop wakes on it with no new
+endpoint:
+
+```json
+{ "type": "undoRequest", "undoAckId": "<ack id>", "files": ["src/…"], "message": "<original ack message>" }
+```
+
+When a payload has `type: "undoRequest"`:
+
+1. Revert the listed `files` back to their pre-edit state — undo exactly the
+   change from that ack. Prefer a **targeted edit** back to the original value
+   (you know what you changed and to what). Use git (`git checkout` / diff) only
+   when the file has no later unrelated edits that would be lost.
+2. Ack back with a `已復原 <original summary>` message (derive the summary from
+   `message`). The overlay marks the entry reverted (strike-through, no 復原
+   button) once it sees the undoRequest in `/state`.
+
+Do **not** treat an `undoRequest` as a new selection to locate/edit forward — it
+is a revert signal only.
+
 ---
 
 ## Decision rules

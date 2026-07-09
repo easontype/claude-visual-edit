@@ -128,6 +128,7 @@ def build_handler(repo_path: Path, asset_path: Path):
                     self._send(400, {"ok": False, "message": str(e)}, origin=origin); return
 
                 entry = {
+                    "id": uuid.uuid4().hex[:8],
                     "message": payload.get("message", ""),
                     "files": payload.get("files", []),
                     "followUpTo": payload.get("followUpTo"),

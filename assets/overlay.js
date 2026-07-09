@@ -654,13 +654,27 @@
     setStatus('Follow-up mode — describe the next tweak.','#38bdf8');
   }
 
+  // POST an undoRequest through /selection — reuses the mailbox, so the monitor
+  // loop wakes on last.json with no new endpoint. The skill reverts the files.
+  async function sendUndo(ackId,files,message){
+    setStatus('Sending 復原…','#00e5b0');
+    try{
+      await fetch(SERVER_ORIGIN+'/clear',{method:'POST'});
+      await fetch(SERVER_ORIGIN+'/selection',{method:'POST',headers:{'Content-Type':'application/json'},
+        body:JSON.stringify({type:'undoRequest',undoAckId:ackId,files:files||[],message:message||''})});
+      setStatus('復原已送出，等 Claude 還原。','#38bdf8');
+      await poll();
+    }catch{setStatus('Send failed — is the server running?','#ff453a');}
+  }
+
   async function poll(){
     try{
       const r=await fetch(SERVER_ORIGIN+'/state',{cache:'no-store'});
       if(!r.ok)return;
       const{selections,acks}=await r.json();
+      const reverted=new Set((selections||[]).filter(s=>s&&s.type==='undoRequest'&&s.undoAckId).map(s=>s.undoAckId));
       const items=[
-        ...(selections||[]).map(s=>({kind:'selection',t:s.capturedAt,data:s})),
+        ...(selections||[]).filter(s=>!(s&&s.type==='undoRequest')).map(s=>({kind:'selection',t:s.capturedAt,data:s})),
         ...(acks||[]).map(a=>({kind:'ack',t:a.ackedAt,data:a})),
       ].sort((a,b)=>new Date(a.t)-new Date(b.t));
       if(!items.length){logEl.innerHTML='<div style="color:#94a3b8;font-size:12px;">No requests yet. INSPECT → click → Send.</div>';return;}
@@ -668,11 +682,16 @@
         const tm=item.t?new Date(item.t).toLocaleTimeString():'';
         if(item.kind==='ack'){
           const a=item.data;
-          return `<div style="margin-bottom:10px;padding:10px 12px;background:rgba(0,229,176,0.06);border-radius:9px;border-left:3px solid #00e5b0;">
+          const done=a.id&&reverted.has(a.id);
+          const msgStyle=done?'font-size:12px;color:#94a3b8;margin-bottom:4px;text-decoration:line-through;':'font-size:12px;color:#00e5b0;margin-bottom:4px;';
+          return `<div style="margin-bottom:10px;padding:10px 12px;background:rgba(0,229,176,0.06);border-radius:9px;border-left:3px solid ${done?'#475569':'#00e5b0'};">
             <div style="font-size:10px;color:#94a3b8;margin-bottom:3px;">${esc(tm)}</div>
-            <div style="font-size:12px;color:#00e5b0;margin-bottom:4px;">✅ ${esc(a.message||'Done.')}</div>
+            <div style="${msgStyle}">✅ ${esc(a.message||'Done.')}</div>
             ${(a.files&&a.files.length)?`<div style="font-size:11px;color:#94a3b8;font-family:ui-monospace,monospace;margin-bottom:6px;">${esc(a.files.join(', '))}</div>`:''}
+            ${done?'<div style="font-size:10px;color:#64748b;">已復原</div>':`<div style="display:flex;gap:6px;">
             <button data-followup="${esc(a.selectionId||'')}" class="${NS}followup-btn" style="border:1px solid rgba(255,255,255,0.12);border-radius:7px;padding:5px 10px;background:transparent;color:#cbd5e1;cursor:pointer;font-size:11px;">再調 →</button>
+            ${a.id?`<button data-undo="${esc(a.id)}" class="${NS}undo-btn" style="border:1px solid rgba(255,255,255,0.12);border-radius:7px;padding:5px 10px;background:transparent;color:#cbd5e1;cursor:pointer;font-size:11px;">復原</button>`:''}
+          </div>`}
           </div>`;
         }
         const s=item.data;
@@ -686,6 +705,10 @@
       }).join('');
       logEl.querySelectorAll('.'+NS+'followup-btn').forEach(btn=>{
         btn.addEventListener('click',()=>startFollowUp(btn.getAttribute('data-followup')));
+      });
+      const ackById=Object.fromEntries((acks||[]).filter(a=>a&&a.id).map(a=>[a.id,a]));
+      logEl.querySelectorAll('.'+NS+'undo-btn').forEach(btn=>{
+        btn.addEventListener('click',()=>{const a=ackById[btn.getAttribute('data-undo')];if(a)sendUndo(a.id,a.files,a.message);});
       });
     } catch{}
   }
