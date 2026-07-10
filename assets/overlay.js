@@ -175,10 +175,10 @@
     height:'min(700px, calc(100vh - 32px))',
     display:'flex', flexDirection:'column',
     background:'#0f0f10', color:'#f5f5f7',
-    border:'1px solid rgba(255,255,255,0.09)', borderRadius:'14px',
+    border:'1px solid rgba(255,255,255,0.12)', borderRadius:'14px',
     fontFamily:'ui-sans-serif,system-ui,-apple-system,sans-serif',
     fontSize:'13px', lineHeight:'1.4', zIndex:'2147483647',
-    boxShadow:'0 32px 80px rgba(0,0,0,0.55),0 0 0 0.5px rgba(255,255,255,0.04)',
+    boxShadow:'0 12px 32px rgba(0,0,0,0.45), 0 2px 8px rgba(0,0,0,0.30)',
     overflow:'hidden',
   });
 
@@ -190,51 +190,51 @@
     <span id="${NS}stack" style="font-size:10px;color:#94a3b8;"></span>
   </div>
   <div style="display:flex;gap:4px;">
-    <button id="${NS}collapse" title="Collapse" style="border:0;background:transparent;color:#94a3b8;cursor:pointer;font-size:16px;line-height:1;padding:2px 7px;border-radius:6px;">›</button>
+    <button id="${NS}collapse" title="收合" style="border:0;background:transparent;color:#94a3b8;cursor:pointer;font-size:16px;line-height:1;padding:2px 7px;border-radius:6px;">›</button>
     <button id="${NS}close" style="border:0;background:transparent;color:#94a3b8;cursor:pointer;font-size:18px;line-height:1;padding:2px 6px;border-radius:6px;">×</button>
   </div>
 </div>
 <div style="display:flex;gap:6px;padding:10px 14px;border-bottom:1px solid rgba(255,255,255,0.07);flex-shrink:0;">
-  <button id="${NS}browse" style="flex:1;border:1px solid rgba(255,255,255,0.1);border-radius:8px;padding:7px 10px;cursor:pointer;font-size:11px;font-weight:700;letter-spacing:0.05em;background:rgba(0,229,176,0.12);color:#00e5b0;">BROWSE</button>
-  <button id="${NS}inspect" style="flex:1;border:1px solid rgba(255,255,255,0.1);border-radius:8px;padding:7px 10px;cursor:pointer;font-size:11px;font-weight:700;letter-spacing:0.05em;background:transparent;color:#94a3b8;">INSPECT</button>
-  <button id="${NS}adjust" style="flex:1;border:1px solid rgba(255,255,255,0.1);border-radius:8px;padding:7px 10px;cursor:pointer;font-size:11px;font-weight:700;letter-spacing:0.05em;background:transparent;color:#94a3b8;">ADJUST</button>
-  <button id="${NS}help" title="Help" style="border:1px solid rgba(255,255,255,0.1);border-radius:8px;padding:7px 9px;cursor:pointer;font-size:11px;font-weight:700;background:transparent;color:#94a3b8;">?</button>
+  <button id="${NS}browse" style="flex:1;border:1px solid rgba(255,255,255,0.12);border-radius:8px;padding:7px 10px;cursor:pointer;font-size:11px;font-weight:700;letter-spacing:0.05em;background:rgba(0,229,176,0.12);color:#00e5b0;">瀏覽</button>
+  <button id="${NS}inspect" style="flex:1;border:1px solid rgba(255,255,255,0.12);border-radius:8px;padding:7px 10px;cursor:pointer;font-size:11px;font-weight:700;letter-spacing:0.05em;background:transparent;color:#94a3b8;">選取</button>
+  <button id="${NS}adjust" style="flex:1;border:1px solid rgba(255,255,255,0.12);border-radius:8px;padding:7px 10px;cursor:pointer;font-size:11px;font-weight:700;letter-spacing:0.05em;background:transparent;color:#94a3b8;">微調</button>
+  <button id="${NS}help" title="說明" style="border:1px solid rgba(255,255,255,0.12);border-radius:8px;padding:7px 9px;cursor:pointer;font-size:11px;font-weight:700;background:transparent;color:#94a3b8;">?</button>
 </div>
 <div id="${NS}help_panel" style="display:none;padding:9px 14px;border-bottom:1px solid rgba(255,255,255,0.07);flex-shrink:0;font-size:11px;line-height:1.9;color:#cbd5e1;">
-  <div>Click → lock · Scroll → go up DOM · Alt → temp inspect</div>
-  <div>Ctrl+Click → multi-select · Right-click → clear</div>
-  <div style="color:#94a3b8;">Shift+Enter → newline · Enter → send</div>
+  <div>點擊 → 鎖定 · 滾輪 → 往上層 · Alt → 暫時選取</div>
+  <div>Ctrl+點擊 → 多選 · 右鍵 → 取消選取</div>
+  <div style="color:#94a3b8;">Shift+Enter → 換行 · Enter → 送出</div>
 </div>
 <div style="padding:12px 14px;border-bottom:1px solid rgba(255,255,255,0.07);flex-shrink:0;min-height:78px;">
-  <div style="font-size:10px;letter-spacing:0.08em;color:#94a3b8;margin-bottom:8px;">TARGET</div>
-  <div id="${NS}el" style="font-size:12px;color:#94a3b8;font-family:ui-monospace,monospace;">Switch to INSPECT then click an element.</div>
+  <div style="font-size:10px;letter-spacing:0.08em;color:#94a3b8;margin-bottom:8px;">目標元素</div>
+  <div id="${NS}el" style="font-size:12px;color:#94a3b8;font-family:ui-monospace,monospace;">切到「選取」後點擊頁面元素。</div>
   <div id="${NS}src" style="margin-top:5px;font-size:11px;color:#38bdf8;font-family:ui-monospace,monospace;"></div>
   <div id="${NS}chain" style="margin-top:5px;font-size:11px;color:#00e5b0;"></div>
   <div id="${NS}mods" style="margin-top:3px;font-size:11px;color:#ff9f0a;"></div>
   <div id="${NS}hint" style="margin-top:5px;font-size:10px;color:#94a3b8;"></div>
 </div>
 <div id="${NS}cls_wrap" style="padding:10px 14px;border-bottom:1px solid rgba(255,255,255,0.07);flex-shrink:0;display:none;">
-  <div style="font-size:10px;letter-spacing:0.08em;color:#94a3b8;margin-bottom:8px;">CLASSES</div>
+  <div style="font-size:10px;letter-spacing:0.08em;color:#94a3b8;margin-bottom:8px;">樣式類別</div>
   <div id="${NS}cls" style="font-size:11px;line-height:1.9;font-family:ui-monospace,monospace;"></div>
 </div>
 <div id="${NS}adjust_wrap" style="padding:12px 14px;border-bottom:1px solid rgba(255,255,255,0.07);flex-shrink:0;display:none;max-height:320px;overflow:auto;">
-  <div style="font-size:10px;letter-spacing:0.08em;color:#94a3b8;margin-bottom:8px;">ADJUST</div>
+  <div style="font-size:10px;letter-spacing:0.08em;color:#94a3b8;margin-bottom:8px;">微調</div>
   <div id="${NS}adjust_body" style="font-size:11px;"></div>
   <div style="display:flex;gap:8px;margin-top:10px;">
-    <button id="${NS}adj_confirm" style="flex:1;border:0;border-radius:9px;padding:8px 10px;background:#00e5b0;color:#042f2e;font-weight:700;cursor:pointer;font-size:11px;">確認送出</button>
-    <button id="${NS}adj_cancel" style="border:1px solid rgba(255,255,255,0.12);border-radius:9px;padding:8px 12px;background:transparent;color:#cbd5e1;cursor:pointer;font-size:11px;white-space:nowrap;">取消還原</button>
+    <button id="${NS}adj_confirm" style="flex:1;border:0;border-radius:10px;padding:8px 10px;background:#00e5b0;color:#042f2e;font-weight:700;cursor:pointer;font-size:11px;">確認送出</button>
+    <button id="${NS}adj_cancel" style="border:1px solid rgba(255,255,255,0.12);border-radius:10px;padding:8px 12px;background:transparent;color:#cbd5e1;cursor:pointer;font-size:11px;white-space:nowrap;">取消還原</button>
   </div>
 </div>
 <div style="display:flex;align-items:center;justify-content:space-between;padding:7px 14px;border-bottom:1px solid rgba(255,255,255,0.07);flex-shrink:0;">
-  <span style="font-size:11px;color:#94a3b8;">Queue <span id="${NS}qn">0</span></span>
-  <button id="${NS}qclr" style="border:0;background:transparent;color:#94a3b8;cursor:pointer;font-size:11px;padding:2px 6px;">clear</button>
+  <span style="font-size:11px;color:#94a3b8;">佇列 <span id="${NS}qn">0</span></span>
+  <button id="${NS}qclr" style="border:0;background:transparent;color:#94a3b8;cursor:pointer;font-size:11px;padding:2px 6px;">清空</button>
 </div>
 <div id="${NS}log" style="flex:1;overflow:auto;padding:12px 14px;background:rgba(255,255,255,0.01);"></div>
 <div style="padding:12px 14px;border-top:1px solid rgba(255,255,255,0.07);flex-shrink:0;background:#0a0a0b;">
-  <textarea id="${NS}prompt" placeholder="Describe the change — e.g. make this button smaller, ghost variant" style="width:100%;height:76px;resize:vertical;border:1px solid rgba(255,255,255,0.1);border-radius:10px;background:rgba(255,255,255,0.04);color:#f5f5f7;padding:10px 12px;box-sizing:border-box;font-size:12px;line-height:1.5;font-family:inherit;outline:none;"></textarea>
+  <textarea id="${NS}prompt" placeholder="描述你要的修改——例如：按鈕改小一點、換成次要樣式" style="width:100%;height:76px;resize:vertical;border:1px solid rgba(255,255,255,0.12);border-radius:10px;background:rgba(255,255,255,0.04);color:#f5f5f7;padding:10px 12px;box-sizing:border-box;font-size:12px;line-height:1.5;font-family:inherit;outline:none;"></textarea>
   <div style="display:flex;gap:8px;margin-top:9px;">
-    <button id="${NS}send" style="flex:1;border:0;border-radius:10px;padding:10px 12px;background:#00e5b0;color:#042f2e;font-weight:700;cursor:pointer;font-size:12px;letter-spacing:-0.01em;">Send to Claude</button>
-    <button id="${NS}qadd" style="border:1px solid rgba(255,255,255,0.12);border-radius:10px;padding:10px 14px;background:transparent;color:#cbd5e1;cursor:pointer;font-size:12px;white-space:nowrap;">+ Queue</button>
+    <button id="${NS}send" style="flex:1;border:0;border-radius:10px;padding:10px 12px;background:#00e5b0;color:#042f2e;font-weight:700;cursor:pointer;font-size:12px;letter-spacing:-0.01em;">送給 Claude</button>
+    <button id="${NS}qadd" style="border:1px solid rgba(255,255,255,0.12);border-radius:10px;padding:10px 14px;background:transparent;color:#cbd5e1;cursor:pointer;font-size:12px;white-space:nowrap;">＋佇列</button>
   </div>
   <div id="${NS}status" style="font-size:11px;color:#94a3b8;margin-top:8px;min-height:16px;"></div>
 </div>`;
@@ -273,7 +273,7 @@
   const selBoxes=[];
   function getSelBox(i){while(selBoxes.length<=i){const b=document.createElement('div');Object.assign(b.style,{position:'fixed',pointerEvents:'none',zIndex:'2147483645',borderRadius:'5px',display:'none',boxSizing:'border-box'});document.body.appendChild(b);selBoxes.push(b);}return selBoxes[i];}
   function renderSelBoxes(){selBoxes.forEach(b=>b.style.display='none');selectedElements.forEach((el,i)=>{const r=el.getBoundingClientRect(),c=SEL_COLORS[i%SEL_COLORS.length],b=getSelBox(i);Object.assign(b.style,{display:'block',border:`2px solid ${c}`,background:`${c}1a`,left:r.left+'px',top:r.top+'px',width:r.width+'px',height:r.height+'px'});});}
-  function clearSelection(statusMessage='Selection cleared.', statusColor='#94a3b8'){
+  function clearSelection(statusMessage='已取消選取。', statusColor='#94a3b8'){
     hovered=null;
     selected=null;
     selectedElements=[];
@@ -288,7 +288,7 @@
 
   function renderTarget(el) {
     if (!el) {
-      elEl.textContent='Switch to INSPECT then click an element.'; elEl.style.color='#94a3b8';
+      elEl.textContent='切到「選取」後點擊頁面元素。'; elEl.style.color='#94a3b8';
       srcEl.textContent=''; chainEl.textContent=''; modsEl.textContent=''; hintEl.textContent='';
       clsWrap.style.display='none'; return;
     }
@@ -303,7 +303,7 @@
     chainEl.textContent=chain.length?'⬡ '+chain.join(' ← '):'';
     const mods=cssModules(Array.from(el.classList));
     modsEl.textContent=mods.length?'⊞ '+mods.map(m=>m.file+' '+m.selector).join('  '):'';
-    hintEl.textContent=depth>0?`↑ ${depth} level${depth>1?'s':''} up (scroll wheel to adjust)`:'';
+    hintEl.textContent=depth>0?`↑ 已往上 ${depth} 層（滾輪可調整）`:'';
     const list=Array.from(el.classList);
     if (list.length) {
       clsWrap.style.display='block';
@@ -312,18 +312,18 @@
       for (const [label,cls] of Object.entries(groups))
         html+=`<div style="margin-bottom:3px;"><span style="color:#94a3b8;font-size:10px;text-transform:uppercase;letter-spacing:0.06em;">${esc(label)} </span><span style="color:#d1d5db;">${esc(cls.join(' '))}</span></div>`;
       if (rest.length) html+=`<div style="color:#cbd5e1;">${esc(rest.join(' '))}</div>`;
-      clsEl.innerHTML=html||'<span style="color:#94a3b8;">no classes</span>';
+      clsEl.innerHTML=html||'<span style="color:#94a3b8;">無樣式類別</span>';
     } else { clsWrap.style.display='none'; }
   }
 
   function setMode(m) {
-    if (m==='adjust' && !selected) { setStatus('先切 INSPECT 點一個元素再 ADJUST。','#ff453a'); return; }
+    if (m==='adjust' && !selected) { setStatus('先在「選取」點一個元素，再進微調。','#ff453a'); return; }
     if (mode==='adjust' && m!=='adjust') revertAdjust();
     mode=m;
     const tab=(btn,on)=>{btn.style.background=on?'rgba(0,229,176,0.12)':'transparent';btn.style.color=on?'#00e5b0':'#94a3b8';};
     tab(browseBtn,m==='browse'); tab(inspectBtn,m==='inspect'); tab(adjustBtn,m==='adjust');
     adjustWrap.style.display=m==='adjust'?'block':'none';
-    if (m==='browse') clearSelection('Browse mode.', '#94a3b8');
+    if (m==='browse') clearSelection('瀏覽模式。', '#94a3b8');
     if (m==='adjust') buildAdjust();
   }
   browseBtn.addEventListener('click',()=>setMode('browse'));
@@ -360,11 +360,11 @@
     if((e.ctrlKey||e.metaKey)&&selectedElements.length>0){
       const dup=selectedElements.some(x=>cssPath(x)===cssPath(target)&&(x.innerText||'').slice(0,100)===(target.innerText||'').slice(0,100));
       if(!dup){selectedElements.push(target);renderSelBoxes();}
-      setStatus(`${selectedElements.length} elements selected. Ctrl+click to add more.`,'#00e5b0');
+      setStatus(`已選 ${selectedElements.length} 個元素，Ctrl+點擊可再加。`,'#00e5b0');
     }else{
       selected=target;selectedElements=[target];depth=0;
       box.style.display='none';renderSelBoxes();renderTarget(target);
-      setStatus('Element captured. Describe → Enter.','#00e5b0');
+      setStatus('已鎖定元素。描述修改後按 Enter 送出。','#00e5b0');
     }
   }
   function onWheel(e){
@@ -384,10 +384,10 @@
   window.addEventListener('wheel',onWheel,{passive:false,capture:true});
   window.addEventListener('contextmenu',onContextMenu,true);
   window.addEventListener('keydown',e=>{
-    if(e.key==='Alt'&&!altOn&&mode==='browse'){altOn=true;setStatus('Alt held — temp inspect mode');}
+    if(e.key==='Alt'&&!altOn&&mode==='browse'){altOn=true;setStatus('Alt 按住中——暫時選取');}
     if(e.key==='Escape'){
       if(altOn) altOn=false;
-      clearSelection('Selection cancelled.', '#94a3b8');
+      clearSelection('已取消選取。', '#94a3b8');
       return;
     }
     if((e.metaKey||e.ctrlKey)&&e.key==='Enter')sendAll();
@@ -401,7 +401,7 @@
   },true);
 
   function clearSelectionForNavigation() {
-    clearSelection('Selection reset after navigation.', '#94a3b8');
+    clearSelection('切換頁面，已重置選取。', '#94a3b8');
   }
   window.addEventListener('hashchange', clearSelectionForNavigation, true);
   window.addEventListener('popstate', clearSelectionForNavigation, true);
@@ -454,18 +454,18 @@
       const v=pxNum(before[prop]);
       html+=`<div style="display:flex;align-items:center;gap:5px;">
         <span style="flex:1;color:#94a3b8;font-size:10px;font-family:ui-monospace,monospace;">${esc(label)}</span>
-        <button data-adj-step="${prop}" data-dir="-1" style="border:1px solid rgba(255,255,255,0.12);background:transparent;color:#cbd5e1;border-radius:5px;width:20px;height:22px;cursor:pointer;font-size:12px;line-height:1;">−</button>
-        <input data-adj-num="${prop}" value="${v}" inputmode="numeric" style="width:42px;text-align:center;border:1px solid rgba(255,255,255,0.1);background:rgba(255,255,255,0.04);color:#f5f5f7;border-radius:5px;height:22px;font-size:11px;font-family:ui-monospace,monospace;box-sizing:border-box;">
-        <button data-adj-step="${prop}" data-dir="1" style="border:1px solid rgba(255,255,255,0.12);background:transparent;color:#cbd5e1;border-radius:5px;width:20px;height:22px;cursor:pointer;font-size:12px;line-height:1;">+</button>
+        <button data-adj-step="${prop}" data-dir="-1" style="border:1px solid rgba(255,255,255,0.12);background:transparent;color:#cbd5e1;border-radius:6px;width:20px;height:22px;cursor:pointer;font-size:12px;line-height:1;">−</button>
+        <input data-adj-num="${prop}" value="${v}" inputmode="numeric" style="width:42px;text-align:center;border:1px solid rgba(255,255,255,0.12);background:rgba(255,255,255,0.04);color:#f5f5f7;border-radius:6px;height:22px;font-size:11px;font-family:ui-monospace,monospace;box-sizing:border-box;">
+        <button data-adj-step="${prop}" data-dir="1" style="border:1px solid rgba(255,255,255,0.12);background:transparent;color:#cbd5e1;border-radius:6px;width:20px;height:22px;cursor:pointer;font-size:12px;line-height:1;">+</button>
       </div>`;
     });
     html+='</div><div style="display:flex;gap:14px;margin-top:10px;">';
     COLOR_PROPS.forEach(([prop,label])=>{
       html+=`<label style="display:flex;align-items:center;gap:6px;color:#94a3b8;font-size:10px;">${esc(label)}
-        <input type="color" data-adj-color="${prop}" value="${rgbToHex(before[prop])}" style="width:26px;height:22px;border:1px solid rgba(255,255,255,0.1);border-radius:5px;background:transparent;cursor:pointer;padding:0;"></label>`;
+        <input type="color" data-adj-color="${prop}" value="${rgbToHex(before[prop])}" style="width:26px;height:22px;border:1px solid rgba(255,255,255,0.12);border-radius:6px;background:transparent;cursor:pointer;padding:0;"></label>`;
     });
-    html+=`</div><button id="${NS}adj_text" style="margin-top:10px;border:1px solid rgba(255,255,255,0.12);border-radius:7px;padding:6px 10px;background:transparent;color:#cbd5e1;cursor:pointer;font-size:11px;">✎ 編輯文字</button>`;
-    html+=`<textarea id="${NS}adj_instr" placeholder="額外意圖（選填）— 例：同組按鈕都要改" style="width:100%;height:40px;resize:vertical;margin-top:10px;border:1px solid rgba(255,255,255,0.1);border-radius:8px;background:rgba(255,255,255,0.04);color:#f5f5f7;padding:7px 9px;box-sizing:border-box;font-size:11px;font-family:inherit;outline:none;"></textarea>`;
+    html+=`</div><button id="${NS}adj_text" style="margin-top:10px;border:1px solid rgba(255,255,255,0.12);border-radius:6px;padding:6px 10px;background:transparent;color:#cbd5e1;cursor:pointer;font-size:11px;">✎ 編輯文字</button>`;
+    html+=`<textarea id="${NS}adj_instr" placeholder="額外意圖（選填）——例如：同組按鈕都要一起改" style="width:100%;height:40px;resize:vertical;margin-top:10px;border:1px solid rgba(255,255,255,0.12);border-radius:8px;background:rgba(255,255,255,0.04);color:#f5f5f7;padding:7px 9px;box-sizing:border-box;font-size:11px;font-family:inherit;outline:none;"></textarea>`;
     adjustBody.innerHTML=html;
 
     adjustBody.querySelectorAll('[data-adj-step]').forEach(btn=>{
@@ -483,7 +483,7 @@
       inp.addEventListener('input',()=>{const prop=inp.getAttribute('data-adj-color');adjust.el.style[prop]=inp.value;markChanged(prop);});
     });
     $('adj_text').addEventListener('click',startTextEdit);
-    setStatus('ADJUST — 直接調整，確認後送出精確 diff。','#38bdf8');
+    setStatus('微調模式——直接調整元素，確認後送出精確 diff。','#38bdf8');
   }
 
   function applyPx(prop,n){adjust.el.style[prop]=n+'px';markChanged(prop);}
@@ -494,7 +494,7 @@
     adjust.editing=true;
     el.setAttribute('contenteditable','true');
     el.focus();
-    setStatus('編輯文字中 — Enter 或點外面結束。','#38bdf8');
+    setStatus('編輯文字中——按 Enter 或點外面結束。','#38bdf8');
     const end=()=>{
       el.removeAttribute('contenteditable');
       adjust.textAfter=(el.innerText||'');
@@ -543,7 +543,7 @@
   async function sendAdjust(el,instr,diff){
     const p=buildPayload(el,instr||'（直接調整）視覺 diff 見 visualDiff');
     p.visualDiff=diff;
-    setStatus('Sending…','#00e5b0');
+    setStatus('傳送中…','#00e5b0');
     try{
       await fetch(SERVER_ORIGIN+'/clear',{method:'POST'});
       await fetch(SERVER_ORIGIN+'/selection',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(p)});
@@ -551,7 +551,7 @@
       setMode('inspect');
       clearSelection('✓ 調整已送出。','#00e5b0');
       await poll();
-    }catch{setStatus('Send failed — is the server running?','#ff453a');}
+    }catch{setStatus('傳送失敗——receiver 沒開？','#ff453a');}
   }
 
   // Breakpoint + dark-mode context, sampled per selection so edits made while
@@ -593,11 +593,11 @@
   let queue_=[];
   function renderQCount(){qnEl.textContent=queue_.length;}
   $('qadd').addEventListener('click',()=>{
-    if(!selected){setStatus('Select an element first.','#ff453a');return;}
+    if(!selected){setStatus('請先選取一個元素。','#ff453a');return;}
     const instr=promptEl.value.trim();
-    if(!instr){setStatus('Add instruction before queuing.','#ff453a');return;}
+    if(!instr){setStatus('加入佇列前先寫描述。','#ff453a');return;}
     queue_.push(buildPayload(selected,instr)); renderQCount(); promptEl.value='';
-    setStatus(`Queued (${queue_.length}). Select another or Send All.`,'#00e5b0');
+    setStatus(`已加入佇列（${queue_.length}）。可再選其他元素或直接送出。`,'#00e5b0');
   });
   $('qclr').addEventListener('click',()=>{queue_=[];renderQCount();});
 
@@ -614,19 +614,19 @@
       batch.push(p);
     }
     if(!batch.length){
-      if(!selectedElements.length){setStatus('Select an element first.','#ff453a');return;}
-      setStatus('Add an instruction.','#ff453a');return;
+      if(!selectedElements.length){setStatus('請先選取一個元素。','#ff453a');return;}
+      setStatus('請先描述你要的修改。','#ff453a');return;
     }
-    setStatus('Sending…','#00e5b0');
+    setStatus('傳送中…','#00e5b0');
     try {
       await fetch(SERVER_ORIGIN+'/clear',{method:'POST'});
       for(const p of batch)
         await fetch(SERVER_ORIGIN+'/selection',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(p)});
       promptEl.value='';queue_=[];renderQCount();
-      followUpTo=null; promptEl.placeholder='Describe the change — e.g. make this button smaller, ghost variant';
-      clearSelection(`✓ ${batch.length} request${batch.length>1?'s':''} sent.`,'#00e5b0');
+      followUpTo=null; promptEl.placeholder='描述你要的修改——例如：按鈕改小一點、換成次要樣式';
+      clearSelection(`✓ 已送出 ${batch.length} 個請求。`,'#00e5b0');
       await poll();
-    } catch { setStatus('Send failed — is the server running?','#ff453a'); }
+    } catch { setStatus('傳送失敗——receiver 沒開？','#ff453a'); }
   }
   $('send').addEventListener('click',sendAll);
   promptEl.addEventListener('keydown',e=>{if(e.key==='Enter'&&!e.shiftKey){e.preventDefault();sendAll();}});
@@ -651,20 +651,20 @@
     followUpTo=selectionId||null;
     promptEl.placeholder='接續上一次修改繼續描述…';
     promptEl.focus();
-    setStatus('Follow-up mode — describe the next tweak.','#38bdf8');
+    setStatus('接續模式——描述下一步調整。','#38bdf8');
   }
 
   // POST an undoRequest through /selection — reuses the mailbox, so the monitor
   // loop wakes on last.json with no new endpoint. The skill reverts the files.
   async function sendUndo(ackId,files,message){
-    setStatus('Sending 復原…','#00e5b0');
+    setStatus('傳送復原請求…','#00e5b0');
     try{
       await fetch(SERVER_ORIGIN+'/clear',{method:'POST'});
       await fetch(SERVER_ORIGIN+'/selection',{method:'POST',headers:{'Content-Type':'application/json'},
         body:JSON.stringify({type:'undoRequest',undoAckId:ackId,files:files||[],message:message||''})});
       setStatus('復原已送出，等 Claude 還原。','#38bdf8');
       await poll();
-    }catch{setStatus('Send failed — is the server running?','#ff453a');}
+    }catch{setStatus('傳送失敗——receiver 沒開？','#ff453a');}
   }
 
   async function poll(){
@@ -677,27 +677,27 @@
         ...(selections||[]).filter(s=>!(s&&s.type==='undoRequest')).map(s=>({kind:'selection',t:s.capturedAt,data:s})),
         ...(acks||[]).map(a=>({kind:'ack',t:a.ackedAt,data:a})),
       ].sort((a,b)=>new Date(a.t)-new Date(b.t));
-      if(!items.length){logEl.innerHTML='<div style="color:#94a3b8;font-size:12px;">No requests yet. INSPECT → click → Send.</div>';return;}
+      if(!items.length){logEl.innerHTML='<div style="color:#94a3b8;font-size:12px;">尚無請求。選取 → 點擊 → 送出。</div>';return;}
       logEl.innerHTML=items.slice(-12).reverse().map(item=>{
         const tm=item.t?new Date(item.t).toLocaleTimeString():'';
         if(item.kind==='ack'){
           const a=item.data;
           const done=a.id&&reverted.has(a.id);
           const msgStyle=done?'font-size:12px;color:#94a3b8;margin-bottom:4px;text-decoration:line-through;':'font-size:12px;color:#00e5b0;margin-bottom:4px;';
-          return `<div style="margin-bottom:10px;padding:10px 12px;background:rgba(0,229,176,0.06);border-radius:9px;border-left:3px solid ${done?'#475569':'#00e5b0'};">
+          return `<div style="margin-bottom:10px;padding:10px 12px;background:rgba(0,229,176,0.06);border-radius:10px;border-left:3px solid ${done?'#475569':'#00e5b0'};">
             <div style="font-size:10px;color:#94a3b8;margin-bottom:3px;">${esc(tm)}</div>
-            <div style="${msgStyle}">✅ ${esc(a.message||'Done.')}</div>
+            <div style="${msgStyle}">✅ ${esc(a.message||'完成。')}</div>
             ${(a.files&&a.files.length)?`<div style="font-size:11px;color:#94a3b8;font-family:ui-monospace,monospace;margin-bottom:6px;">${esc(a.files.join(', '))}</div>`:''}
             ${done?'<div style="font-size:10px;color:#64748b;">已復原</div>':`<div style="display:flex;gap:6px;">
-            <button data-followup="${esc(a.selectionId||'')}" class="${NS}followup-btn" style="border:1px solid rgba(255,255,255,0.12);border-radius:7px;padding:5px 10px;background:transparent;color:#cbd5e1;cursor:pointer;font-size:11px;">再調 →</button>
-            ${a.id?`<button data-undo="${esc(a.id)}" class="${NS}undo-btn" style="border:1px solid rgba(255,255,255,0.12);border-radius:7px;padding:5px 10px;background:transparent;color:#cbd5e1;cursor:pointer;font-size:11px;">復原</button>`:''}
+            <button data-followup="${esc(a.selectionId||'')}" class="${NS}followup-btn" style="border:1px solid rgba(255,255,255,0.12);border-radius:6px;padding:5px 10px;background:transparent;color:#cbd5e1;cursor:pointer;font-size:11px;">再調 →</button>
+            ${a.id?`<button data-undo="${esc(a.id)}" class="${NS}undo-btn" style="border:1px solid rgba(255,255,255,0.12);border-radius:6px;padding:5px 10px;background:transparent;color:#cbd5e1;cursor:pointer;font-size:11px;">復原</button>`:''}
           </div>`}
           </div>`;
         }
         const s=item.data;
         const chain=(s.target?.reactChain||[]).join(' ← ');
         const label=chain||s.target?.cssPath||s.target?.tagName||'?';
-        return `<div style="margin-bottom:10px;padding:10px 12px;background:rgba(255,255,255,0.03);border-radius:9px;border-left:2px solid #00e5b0;">
+        return `<div style="margin-bottom:10px;padding:10px 12px;background:rgba(255,255,255,0.03);border-radius:10px;border-left:2px solid #00e5b0;">
           <div style="font-size:10px;color:#94a3b8;margin-bottom:3px;">${esc(tm)}</div>
           <div style="font-size:11px;color:#00e5b0;font-family:ui-monospace,monospace;margin-bottom:4px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${esc(label)}</div>
           <div style="font-size:12px;color:#f5f5f7;">${esc(s.instruction)}</div>
@@ -713,6 +713,6 @@
     } catch{}
   }
   poll(); pollT=setInterval(poll,3000);
-  setStatus('Connected · ' + SERVER_ORIGIN);
+  setStatus('已連線 · ' + SERVER_ORIGIN);
 
 })();
