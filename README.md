@@ -9,6 +9,43 @@ follow-up ("再調") button.
 No browser extension. No `eval`. No console pasting. The overlay loads via a plain
 `<script>` tag served by a local Python server (stdlib only).
 
+## Install
+
+**Option 1 — Claude Code plugin (recommended):** in Claude Code, run
+
+```
+/plugin marketplace add easontype/claude-visual-edit
+/plugin install claude-visual-edit@claude-visual-edit
+```
+
+After install, the `/vedit` skill is available (use the namespaced form
+`/claude-visual-edit:vedit` if there's a name clash with another plugin).
+
+**Option 2 — Manual clone:**
+
+```
+git clone https://github.com/easontype/claude-visual-edit.git
+```
+
+Then, in any Claude Code session, tell Claude to read
+`<clone-path>/skills/vedit/SKILL.md` and start a session — or copy `skills/vedit/`
+into `~/.claude/skills/` (if you copy it out of the repo, tell Claude where the
+clone lives when it asks).
+
+**Requirements:** Python 3.8+ on `PATH` (`python` or `python3`); no third-party
+packages.
+
+## `/vedit` — one-command session
+
+`/vedit <path-to-frontend-repo>` runs the whole Quick start below automatically:
+it starts the receiver, adds the overlay `<script>` tag if it's missing, checks
+that the target dev server is up, then watches for clicks in the browser —
+editing source code and acking back to the panel for each one. The argument
+defaults to the current directory when it's a frontend project (has a
+`package.json`).
+
+The **Quick start** section below documents the same flow done manually.
+
 ## Quick start
 
 **1. Start the receiver** (from the plugin directory):
@@ -54,6 +91,13 @@ fallbacks — in that priority order.
 
 ```powershell
 scripts\claude-visual-edit.ps1 ack -RepoPath D:\your-frontend-repo -Message "已改 button size" -Files src\components\Button.tsx
+```
+
+Cross-platform alternative (macOS/Linux, or any shell without PowerShell) — the
+`.ps1` remains the Windows wrapper:
+
+```
+python scripts/ack.py --message "已改 button size" --files src/components/Button.tsx
 ```
 
 The panel (polling every 3 s) shows ✅ + changed files + a 再調 button to describe
@@ -130,7 +174,10 @@ translation unchanged.
 - `scripts/server.py` — Python stdlib HTTP receiver; no third-party packages.
 - `scripts/read_selection.py` — Claude-optimized summary of the last selection.
 - `scripts/claude-visual-edit.ps1` — start / read / read-all / clear / ack.
-- `skills/claude-visual-edit/SKILL.md` — the Claude Code skill driving the loop.
+- `scripts/ack.py` — cross-platform ack (stdlib POST to `/ack`).
+- `skills/claude-visual-edit/SKILL.md` — detailed payload rules (referenced by `/vedit`).
+- `skills/vedit/SKILL.md` — the `/vedit` entry command: one-shot session setup +
+  watch loop.
 
 ## Security
 

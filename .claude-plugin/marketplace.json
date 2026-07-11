@@ -1,0 +1,14 @@
+{
+  "name": "claude-visual-edit",
+  "owner": {
+    "name": "easontype",
+    "url": "https://github.com/easontype"
+  },
+  "plugins": [
+    {
+      "name": "claude-visual-edit",
+      "source": "./",
+      "description": "Click any element in a live browser, describe the change — Claude edits the source code. React-aware, Tailwind-native, CSS Modules-smart. Entry command: /vedit"
+    }
+  ]
+}
