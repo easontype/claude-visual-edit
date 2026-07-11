@@ -36,7 +36,7 @@ into your bookmarks bar and click it on the target page:
 javascript:(()=>{const s=document.createElement('script');s.src='http://127.0.0.1:48820/overlay.js';document.body.appendChild(s)})()
 ```
 
-**3. Reload the page** → the panel appears. Switch to **INSPECT**, click an
+**3. Reload the page** → the panel appears. Switch to **選取 (inspect)**, click an
 element (scroll wheel walks up the DOM tree, Ctrl+Click multi-selects), type the
 change, press Enter.
 
@@ -59,15 +59,22 @@ scripts\claude-visual-edit.ps1 ack -RepoPath D:\your-frontend-repo -Message "已
 The panel (polling every 3 s) shows ✅ + changed files + a 再調 button to describe
 the next tweak without re-selecting.
 
-## ADJUST mode
+## 微調 (ADJUST) mode
 
-Instead of describing a change in words, lock an element (INSPECT → click) then
-switch to the **ADJUST** tab and tweak it live:
+Instead of describing a change in words, lock an element (選取 → click) then
+switch to the **微調 (ADJUST)** tab and tweak it live:
 
 - `±` steppers for padding (T/R/B/L), margin (T/R/B/L), font-size, border-radius,
   width, height
 - native color pickers for text and background color
 - **✎ 編輯文字** to edit the element's text inline (Enter or blur ends editing)
+
+While you adjust, the page draws devtools-style **box-model guides** — orange
+margin / green padding strips with the edge being tweaked highlighted, plus a
+floating badge naming the property and its live value — so you always see
+exactly what is changing. Changed fields turn green, a **已更動** summary line
+lists every pending change as `before → after`, and values stepped back to
+their original are dropped from the outgoing diff automatically.
 
 Every change previews instantly via inline styles. **確認送出** posts the normal
 locator payload plus a `visualDiff` with a `{ before, after }` for each property
