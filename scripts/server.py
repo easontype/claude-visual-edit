@@ -38,6 +38,9 @@ def build_handler(repo_path: Path, asset_path: Path):
             self.send_response(code)
             self.send_header("Content-Type", ct)
             self.send_header("Content-Length", str(len(data)))
+            # overlay.js is re-read from disk per request; without this the
+            # browser heuristically caches the script tag and serves stale UI.
+            self.send_header("Cache-Control", "no-store")
             if origin:
                 self.send_header("Access-Control-Allow-Origin", origin)
                 self.send_header("Vary", "Origin")
