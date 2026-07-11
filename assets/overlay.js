@@ -220,6 +220,7 @@
 <div id="${NS}adjust_wrap" style="padding:12px 14px;border-bottom:1px solid rgba(255,255,255,0.07);flex-shrink:0;display:none;max-height:320px;overflow:auto;">
   <div style="font-size:10px;letter-spacing:0.08em;color:#94a3b8;margin-bottom:8px;">微調</div>
   <div id="${NS}adjust_body" style="font-size:11px;"></div>
+  <div id="${NS}adj_diff" style="font-size:11px;color:#64748b;margin-top:8px;line-height:1.8;"></div>
   <div style="display:flex;gap:8px;margin-top:10px;">
     <button id="${NS}adj_confirm" style="flex:1;border:0;border-radius:10px;padding:8px 10px;background:#00e5b0;color:#042f2e;font-weight:700;cursor:pointer;font-size:11px;">確認送出</button>
     <button id="${NS}adj_cancel" style="border:1px solid rgba(255,255,255,0.12);border-radius:10px;padding:8px 12px;background:transparent;color:#cbd5e1;cursor:pointer;font-size:11px;white-space:nowrap;">取消還原</button>
@@ -439,6 +440,124 @@
   }
   function markChanged(prop){adjust.changed.add(prop);}
 
+  // Box-model guides: devtools-style margin (orange) / padding (green) overlays
+  // drawn on the page while a prop is being adjusted, so the user sees exactly
+  // which area is changing. A floating badge names the prop + live value.
+  // Auto-hides shortly after the last tweak so the page isn't tinted forever.
+  const guideStrips=[]; let guideOutline=null, guideBadge=null, guideProp=null, guideTimer=null;
+  function getGuideStrip(i){
+    while(guideStrips.length<=i){
+      const g=document.createElement('div');
+      Object.assign(g.style,{position:'fixed',pointerEvents:'none',zIndex:'2147483644',display:'none',boxSizing:'border-box'});
+      document.body.appendChild(g); guideStrips.push(g);
+    }
+    return guideStrips[i];
+  }
+  function ensureGuideExtras(){
+    if(!guideOutline){
+      guideOutline=document.createElement('div');
+      Object.assign(guideOutline.style,{position:'fixed',pointerEvents:'none',zIndex:'2147483644',display:'none',boxSizing:'border-box',border:'1.5px dashed #38bdf8',borderRadius:'4px'});
+      document.body.appendChild(guideOutline);
+    }
+    if(!guideBadge){
+      guideBadge=document.createElement('div');
+      Object.assign(guideBadge.style,{position:'fixed',pointerEvents:'none',zIndex:'2147483647',display:'none',
+        background:'#0f0f10',border:'1px solid rgba(255,255,255,0.12)',borderRadius:'6px',padding:'3px 8px',
+        fontFamily:'ui-monospace,SFMono-Regular,Consolas,monospace',fontSize:'10px',lineHeight:'1.4',whiteSpace:'nowrap'});
+      document.body.appendChild(guideBadge);
+    }
+  }
+  function hideGuides(){
+    guideProp=null;
+    if(guideTimer){clearTimeout(guideTimer);guideTimer=null;}
+    guideStrips.forEach(g=>g.style.display='none');
+    if(guideOutline)guideOutline.style.display='none';
+    if(guideBadge)guideBadge.style.display='none';
+  }
+  const ADJ_LABELS=()=>Object.fromEntries([...PX_PROPS,...COLOR_PROPS]);
+  function drawGuides(prop){
+    if(!adjust)return;
+    ensureGuideExtras();
+    guideProp=prop;
+    const el=adjust.el, r=el.getBoundingClientRect(), cs=getComputedStyle(el);
+    const n=k=>parseFloat(cs[k])||0;
+    const isSpacing=/^(margin|padding)/.test(prop);
+    guideStrips.forEach(g=>g.style.display='none');
+    if(isSpacing){
+      const strips=[
+        ['marginTop',    r.left-n('marginLeft'), r.top-n('marginTop'), r.width+n('marginLeft')+n('marginRight'), n('marginTop'), 'm'],
+        ['marginBottom', r.left-n('marginLeft'), r.bottom,             r.width+n('marginLeft')+n('marginRight'), n('marginBottom'), 'm'],
+        ['marginLeft',   r.left-n('marginLeft'), r.top,                n('marginLeft'),  r.height, 'm'],
+        ['marginRight',  r.right,                r.top,                n('marginRight'), r.height, 'm'],
+        ['paddingTop',   r.left,                    r.top,                       r.width,           n('paddingTop'), 'p'],
+        ['paddingBottom',r.left,                    r.bottom-n('paddingBottom'), r.width,           n('paddingBottom'), 'p'],
+        ['paddingLeft',  r.left,                    r.top+n('paddingTop'),       n('paddingLeft'),  Math.max(r.height-n('paddingTop')-n('paddingBottom'),0), 'p'],
+        ['paddingRight', r.right-n('paddingRight'), r.top+n('paddingTop'),       n('paddingRight'), Math.max(r.height-n('paddingTop')-n('paddingBottom'),0), 'p'],
+      ];
+      strips.forEach((s,i)=>{
+        const [sp,x,y,w,h,kind]=s, g=getGuideStrip(i), focus=sp===prop;
+        const base=kind==='m'?'255,159,10':'0,229,176';
+        let ww=Math.max(w,0), hh=Math.max(h,0);
+        if(focus){ if(/Top|Bottom/.test(sp)) hh=Math.max(hh,2); else ww=Math.max(ww,2); }
+        if(ww<=0||hh<=0){g.style.display='none';return;}
+        Object.assign(g.style,{display:'block',left:x+'px',top:y+'px',width:ww+'px',height:hh+'px',
+          background:`rgba(${base},${focus?0.4:0.14})`,outline:focus?`1px solid rgba(${base},0.9)`:'none'});
+      });
+      guideOutline.style.display='none';
+    }else{
+      Object.assign(guideOutline.style,{display:'block',left:(r.left-3)+'px',top:(r.top-3)+'px',width:(r.width+6)+'px',height:(r.height+6)+'px'});
+    }
+    const isColor=COLOR_PROPS.some(([k])=>k===prop);
+    const val=isColor?rgbToHex(cs[prop]):pxNum(cs[prop])+'px';
+    guideBadge.textContent=`${ADJ_LABELS()[prop]||prop} ${val}`;
+    guideBadge.style.color=/^margin/.test(prop)?'#ff9f0a':(/^padding/.test(prop)?'#00e5b0':'#38bdf8');
+    Object.assign(guideBadge.style,{display:'block',left:Math.max(r.left,4)+'px',top:Math.max(r.top-26,4)+'px'});
+    if(guideTimer)clearTimeout(guideTimer);
+    guideTimer=setTimeout(hideGuides,1600);
+  }
+  function onAdjustScroll(){if(adjust&&guideProp)drawGuides(guideProp);}
+  window.addEventListener('scroll',onAdjustScroll,true);
+
+  // Dirty-state feedback: changed inputs turn primary; the summary line under
+  // the adjust grid lists every pending change as "label before → after".
+  function syncAdjustRow(prop){
+    if(!adjust)return;
+    const cs=getComputedStyle(adjust.el);
+    const numInp=adjustBody.querySelector(`[data-adj-num="${prop}"]`);
+    if(numInp){
+      const dirty=pxNum(adjust.before[prop])!==pxNum(cs[prop]);
+      numInp.style.borderColor=dirty?'#00e5b0':'rgba(255,255,255,0.12)';
+      numInp.style.color=dirty?'#00e5b0':'#f5f5f7';
+    }
+    const colInp=adjustBody.querySelector(`[data-adj-color="${prop}"]`);
+    if(colInp){
+      const dirty=rgbToHex(adjust.before[prop])!==colInp.value;
+      colInp.style.borderColor=dirty?'#00e5b0':'rgba(255,255,255,0.12)';
+      colInp.style.boxShadow=dirty?'0 0 0 1px #00e5b0':'none';
+    }
+  }
+  function renderAdjustSummary(){
+    const d=$('adj_diff'); if(!d)return;
+    if(!adjust){d.textContent='';return;}
+    const cs=getComputedStyle(adjust.el), labels=ADJ_LABELS(), parts=[];
+    adjust.changed.forEach(p=>{
+      const isColor=COLOR_PROPS.some(([k])=>k===p);
+      const b=isColor?rgbToHex(adjust.before[p]):pxNum(adjust.before[p]);
+      const a=isColor?rgbToHex(cs[p]):pxNum(cs[p]);
+      if(b!==a)parts.push(`${esc(labels[p]||p)} <span style="font-family:ui-monospace,monospace;">${esc(String(b))} → ${esc(String(a))}</span>`);
+    });
+    if(adjust.textAfter!=null&&adjust.textAfter!==adjust.textBefore)parts.push('文字已修改');
+    d.innerHTML=parts.length
+      ?`<span style="color:#94a3b8;">已更動：</span><span style="color:#f5f5f7;">${parts.join('<span style="color:#64748b;"> · </span>')}</span>`
+      :'<span style="color:#64748b;">尚未更動任何屬性。</span>';
+  }
+  function afterAdjustChange(prop){
+    markChanged(prop);
+    syncAdjustRow(prop);
+    drawGuides(prop);
+    renderAdjustSummary();
+  }
+
   function buildAdjust(){
     if(!selected)return;
     const el=selected, cs=getComputedStyle(el);
@@ -478,15 +597,18 @@
     });
     adjustBody.querySelectorAll('[data-adj-num]').forEach(inp=>{
       inp.addEventListener('input',()=>applyPx(inp.getAttribute('data-adj-num'),parseInt(inp.value,10)||0));
+      // Preview which box-model area this field controls before typing anything.
+      inp.addEventListener('focus',()=>drawGuides(inp.getAttribute('data-adj-num')));
     });
     adjustBody.querySelectorAll('[data-adj-color]').forEach(inp=>{
-      inp.addEventListener('input',()=>{const prop=inp.getAttribute('data-adj-color');adjust.el.style[prop]=inp.value;markChanged(prop);});
+      inp.addEventListener('input',()=>{const prop=inp.getAttribute('data-adj-color');adjust.el.style[prop]=inp.value;afterAdjustChange(prop);});
     });
     $('adj_text').addEventListener('click',startTextEdit);
+    renderAdjustSummary();
     setStatus('微調模式——直接調整元素，確認後送出精確 diff。','#38bdf8');
   }
 
-  function applyPx(prop,n){adjust.el.style[prop]=n+'px';markChanged(prop);}
+  function applyPx(prop,n){adjust.el.style[prop]=n+'px';afterAdjustChange(prop);}
 
   function startTextEdit(){
     if(!adjust)return;
@@ -501,6 +623,7 @@
       adjust.editing=false;
       el.removeEventListener('blur',end);
       el.removeEventListener('keydown',onKey);
+      renderAdjustSummary();
       setStatus('文字已更新。','#00e5b0');
     };
     const onKey=(e)=>{if(e.key==='Enter'&&!e.shiftKey){e.preventDefault();el.blur();}};
@@ -516,6 +639,8 @@
     if(adjust.textBefore!=null && el.innerText!==adjust.textBefore) el.innerText=adjust.textBefore;
     adjust=null;
     adjustBody.innerHTML='';
+    hideGuides();
+    const d=$('adj_diff'); if(d)d.textContent='';
   }
 
   function adjustDiff(){
@@ -523,8 +648,9 @@
     const diff={};
     if(adjust.changed.size){
       const cs=getComputedStyle(adjust.el), styles={};
-      adjust.changed.forEach(p=>{styles[p]={before:adjust.before[p],after:cs[p]};});
-      diff.styles=styles;
+      // Skip no-ops: props the user stepped back to their original value.
+      adjust.changed.forEach(p=>{const b=adjust.before[p],a=cs[p];if(b!==a)styles[p]={before:b,after:a};});
+      if(Object.keys(styles).length)diff.styles=styles;
     }
     if(adjust.textAfter!=null && adjust.textAfter!==adjust.textBefore)
       diff.text={before:adjust.textBefore,after:adjust.textAfter};
@@ -548,6 +674,8 @@
       await fetch(SERVER_ORIGIN+'/clear',{method:'POST'});
       await fetch(SERVER_ORIGIN+'/selection',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(p)});
       adjust=null; adjustBody.innerHTML='';
+      hideGuides();
+      const d=$('adj_diff'); if(d)d.textContent='';
       setMode('inspect');
       clearSelection('✓ 調整已送出。','#00e5b0');
       await poll();
@@ -641,7 +769,12 @@
     window.removeEventListener('hashchange',clearSelectionForNavigation,true);
     window.removeEventListener('popstate',clearSelectionForNavigation,true);
     window.removeEventListener('pagehide',clearSelectionForNavigation,true);
+    window.removeEventListener('scroll',onAdjustScroll,true);
     if(pollT)clearInterval(pollT);
+    if(guideTimer)clearTimeout(guideTimer);
+    guideStrips.forEach(g=>g.remove());
+    if(guideOutline)guideOutline.remove();
+    if(guideBadge)guideBadge.remove();
     selBoxes.forEach(b=>b.remove());
     panel.remove();box.remove();delete window[FLAG];
   });
