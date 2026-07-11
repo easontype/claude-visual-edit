@@ -572,7 +572,7 @@
     PX_PROPS.forEach(([prop,label])=>{
       const v=pxNum(before[prop]);
       html+=`<div style="display:flex;align-items:center;gap:5px;">
-        <span style="flex:1;color:#94a3b8;font-size:10px;font-family:ui-monospace,monospace;">${esc(label)}</span>
+        <span data-adj-scrub="${prop}" style="flex:1;color:#94a3b8;font-size:10px;font-family:ui-monospace,monospace;cursor:ew-resize;touch-action:none;user-select:none;">${esc(label)}</span>
         <button data-adj-step="${prop}" data-dir="-1" style="border:1px solid rgba(255,255,255,0.12);background:transparent;color:#cbd5e1;border-radius:6px;width:20px;height:22px;cursor:pointer;font-size:12px;line-height:1;">−</button>
         <input data-adj-num="${prop}" value="${v}" inputmode="numeric" style="width:42px;text-align:center;border:1px solid rgba(255,255,255,0.12);background:rgba(255,255,255,0.04);color:#f5f5f7;border-radius:6px;height:22px;font-size:11px;font-family:ui-monospace,monospace;box-sizing:border-box;">
         <button data-adj-step="${prop}" data-dir="1" style="border:1px solid rgba(255,255,255,0.12);background:transparent;color:#cbd5e1;border-radius:6px;width:20px;height:22px;cursor:pointer;font-size:12px;line-height:1;">+</button>
@@ -599,6 +599,34 @@
       inp.addEventListener('input',()=>applyPx(inp.getAttribute('data-adj-num'),parseInt(inp.value,10)||0));
       // Preview which box-model area this field controls before typing anything.
       inp.addEventListener('focus',()=>drawGuides(inp.getAttribute('data-adj-num')));
+    });
+    // Figma-style number scrubbing: drag a property label horizontally to change its value.
+    adjustBody.querySelectorAll('[data-adj-scrub]').forEach(lbl=>{
+      const prop=lbl.getAttribute('data-adj-scrub');
+      const inp=adjustBody.querySelector(`[data-adj-num="${prop}"]`);
+      const allowNeg=prop.indexOf('margin')===0;
+      let dragging=false, active=false, startX=0, startVal=0;
+      lbl.addEventListener('pointerdown',e=>{
+        dragging=true; active=false; startX=e.clientX;
+        startVal=parseInt(inp.value,10)||0;
+        lbl.setPointerCapture(e.pointerId);
+        e.preventDefault();
+      });
+      lbl.addEventListener('pointermove',e=>{
+        if(!dragging)return;
+        const dx=e.clientX-startX;
+        if(!active){ if(Math.abs(dx)<=3) return; active=true; lbl.style.color='#00e5b0'; }
+        let nv=startVal+Math.round(dx)*(e.shiftKey?10:1);
+        if(!allowNeg && nv<0) nv=0;
+        inp.value=nv; applyPx(prop,nv);
+      });
+      const end=e=>{
+        if(!dragging)return;
+        dragging=false; active=false; lbl.style.color='#94a3b8';
+        try{lbl.releasePointerCapture(e.pointerId);}catch(_){}
+      };
+      lbl.addEventListener('pointerup',end);
+      lbl.addEventListener('pointercancel',end);
     });
     adjustBody.querySelectorAll('[data-adj-color]').forEach(inp=>{
       inp.addEventListener('input',()=>{const prop=inp.getAttribute('data-adj-color');adjust.el.style[prop]=inp.value;afterAdjustChange(prop);});

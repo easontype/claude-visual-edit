@@ -66,6 +66,7 @@ switch to the **微調 (ADJUST)** tab and tweak it live:
 
 - `±` steppers for padding (T/R/B/L), margin (T/R/B/L), font-size, border-radius,
   width, height
+- drag a property label left / right to scrub its value (Shift = ×10)
 - native color pickers for text and background color
 - **✎ 編輯文字** to edit the element's text inline (Enter or blur ends editing)
 
